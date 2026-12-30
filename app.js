@@ -7,6 +7,7 @@
   const ageText = m => `${Math.floor(m / 12)}세 ${m % 12}개월`;
   const KIND = { height: { key: 'h', label: '키', unit: 'cm' }, weight: { key: 'w', label: '몸무게', unit: 'kg' } };
   let store, realStore, children = [], childId = localStorage.getItem('childId'), kind = 'height', recent = localStorage.getItem('range') === 'recent';
+  let zoom = null; // 그래프를 드래그해 고른 구간 [시작 개월, 끝 개월]
 
   const fail = e => alert('문제가 생겼어요: ' + (e.message || e));
   const run = async fn => { try { await fn(); await refresh(); } catch (e) { fail(e); } };
@@ -113,12 +114,14 @@
     const all = kids.flatMap(x => x.pts);
     // x축은 태어난 때(0)부터 가장 최근 기록(없으면 지금 나이)까지, 최소 1년
     const max = all.length ? Math.max(...all.map(p => p.a)) : Math.max(...kids.map(x => x.now));
-    const hi = Math.min(227, Math.max(12, max + Math.max(2, Math.round((recent ? 24 : max) * 0.05))));
+    let hi = Math.min(227, Math.max(12, max + Math.max(2, Math.round((recent ? 24 : max) * 0.05))));
     // 최근 2년: 겹쳐 볼 때는 모든 아이의 마지막 2년이 들어오게
     const lasts = kids.map(x => x.pts.length ? Math.max(...x.pts.map(p => p.a)) : x.now);
-    const lo = recent ? Math.max(0, Math.min(hi, ...lasts) - 24) : 0;
-    kids.forEach(x => x.pts = x.pts.filter(p => p.a >= lo));
-    const every = [2, 3, 6, 12, 18, 24, 36, 48].find(s => (hi - lo) / s <= 6) || 48;
+    let lo = recent ? Math.max(0, Math.min(hi, ...lasts) - 24) : 0;
+    if (zoom) [lo, hi] = zoom;
+    // 확대 중에는 선이 화면 끝까지 이어지도록 전체 점으로 선을 그리고 잘라낸다
+    kids.forEach(x => { const all = x.pts.filter(p => zoom || p.a >= lo); x.pts = all.filter(p => p.a >= lo && p.a <= hi); x.line = all; });
+    const every = [1, 2, 3, 6, 12, 18, 24, 36, 48].find(s => (hi - lo) / s <= 6) || 48;
     const tick = a => a === 0 ? '👶탄생' : `${Math.floor(a / 12)}년${a % 12}개월`;
 
     const months = []; for (let a = lo; a <= hi; a++) months.push(a);
@@ -159,9 +162,9 @@
     // 점 사이가 좁으면(매달 기록 등) 점을 작게
     const dense = pts => pts.length > 1 && (X(pts.at(-1).a) - X(pts[0].a)) / (pts.length - 1) < 10;
 
-    const series = kids.map(({ c, i, pts }) => `<g class="c${i % 4}${dense(pts) ? ' dense' : ''}">
-      ${pts.length > 1 ? `<path class="child" d="${path(pts.map(p => [p.a, p.v]))}"/>` : ''}
-      ${pts.length > 1 && spans[i] ? `<clipPath id="shot${i}"><rect x="${spans[i][0]}" y="0" width="${spans[i][1]}" height="${H}"/></clipPath><path class="child shotline" clip-path="url(#shot${i})" d="${path(pts.map(p => [p.a, p.v]))}"/>` : ''}
+    const series = kids.map(({ c, i, pts, line }) => `<g class="c${i % 4}${dense(pts) ? ' dense' : ''}">
+      ${line.length > 1 ? `<path class="child" d="${path(line.map(p => [p.a, p.v]))}"/>` : ''}
+      ${line.length > 1 && spans[i] ? `<clipPath id="shot${i}"><rect x="${spans[i][0]}" y="0" width="${spans[i][1]}" height="${H}"/></clipPath><path class="child shotline" clip-path="url(#shot${i})" d="${path(line.map(p => [p.a, p.v]))}"/>` : ''}
       ${pts.map(p => `<circle class="pt${onShot(c, p.date) ? ' shotpt' : ''}" cx="${X(p.a)}" cy="${Y(p.v)}" r="${dense(pts) ? 2.5 : 4.5}"/><circle class="hit" cx="${X(p.a)}" cy="${Y(p.v)}" r="13" tabindex="0" data-tip="${kids.length > 1 ? esc(c.name) + ' · ' : ''}${p.date} · ${ageText(p.a)} · ${p.v.toFixed(1)}${unit}${pctText(k, c.sex, p)}${onShot(c, p.date) ? ' · 🗓️' + esc(shotName(c)) : ''}"/>`).join('')}</g>`).join('');
 
     const legend = kids.map(x => `<span><i class="dot c${x.i % 4}"></i>${esc(x.c.name)}</span>`).join('') + (banded
@@ -173,9 +176,11 @@
       <h2>${label} 성장 그래프 <small>(${unit}, ${who})</small></h2>
       <div class="range">${[['all', '전체'], ['recent', '최근 2년']].map(([v, t]) => `<button class="${(v === 'recent') === recent ? 'on' : ''}" aria-pressed="${(v === 'recent') === recent}" data-range="${v}">${t}</button>`).join('')}</div>
       <div class="legend">${legend}</div>
-      <div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${kids.map(x => esc(x.c.name)).join(', ')} ${label} 성장 그래프">
-        ${grid}${back}${series}
-      </svg></div><p class="tip muted" aria-live="polite">점을 누르면 그날 기록이 보여요.</p>
+      <div class="chart"><svg viewBox="0 0 ${W} ${H}" data-lo="${lo}" data-hi="${hi}" data-left="${L}" data-width="${W - L - R}" role="img" aria-label="${kids.map(x => esc(x.c.name)).join(', ')} ${label} 성장 그래프">
+        <clipPath id="plot"><rect x="${L - 6}" y="0" width="${W - L - R + 12}" height="${H}"/></clipPath>
+        ${grid}${back}<g clip-path="url(#plot)">${series}</g>
+      </svg></div><p class="tip muted" aria-live="polite">점을 누르면 그날 기록이 보여요. 옆으로 드래그하면 확대돼요.</p>
+      ${zoom ? '<button class="ghost" id="unzoom">↔ 원래대로</button> ' : ''}
       <button class="ghost" id="capture">📷 그래프 이미지 저장</button>
       ${switched ? '<p class="muted note">만 3세 미만 : WHO 기준<br>3세 이상 : 질병관리청 2017 성장도표</p>' : ''}</section>`;
   }
@@ -259,6 +264,37 @@
       <table><thead><tr><th>날짜</th><th>키 cm</th><th>몸무게 kg</th></tr></thead><tbody>${rows}</tbody></table></section>` : '';
   }
 
+  // 옆으로 드래그한 구간을 확대 (세로 밀기는 화면 스크롤로 둔다)
+  function dragZoom(svg) {
+    const { lo, hi, left, width } = svg.dataset;
+    const at = e => Math.min(+left + +width, Math.max(+left, new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()).x));
+    const age = x => +lo + (x - +left) / +width * (hi - lo);
+    let from = null, box = null;
+    const stop = () => { from = null; box?.remove(); box = null; };
+    svg.onpointerdown = e => { if (e.button === 0) from = at(e); };
+    svg.onpointermove = e => {
+      if (from == null) return;
+      const x = at(e);
+      if (!box) {
+        if (Math.abs(x - from) < 8) return;
+        svg.setPointerCapture(e.pointerId);
+        box = document.createElementNS('http://www.w3.org/2000/svg', 'rect');
+        box.setAttribute('class', 'select'); box.setAttribute('y', 8); box.setAttribute('height', svg.viewBox.baseVal.height - 32);
+        svg.append(box);
+      }
+      box.setAttribute('x', Math.min(from, x)); box.setAttribute('width', Math.abs(x - from));
+    };
+    svg.onpointerup = e => {
+      if (!box) return stop();
+      const x = at(e);
+      let a = Math.floor(age(Math.min(from, x))), b = Math.ceil(age(Math.max(from, x)));
+      stop();
+      if (b - a < 3) { a = Math.max(0, Math.min(a, 224)); b = a + 3; } // 최소 3개월
+      zoom = [a, b]; render();
+    };
+    svg.onpointercancel = stop;
+  }
+
   function render() {
     if (!children.length) {
       app.innerHTML = `<section class="card center"><p>아이를 등록하면 성장 그래프가 보여요.</p><button id="addChild">아이 추가</button>
@@ -276,15 +312,16 @@
       ${both ? chart(children, kind) + latest(kind) : chart([c], kind) + shotCard(c) + summary(c, kind) + history(c)}
       <p class="muted foot">비교 기준: 질병관리청 2017 소아청소년 성장도표. 참고용이며, 성장이 걱정되면 소아청소년과에서 상담하세요.</p>
       ${both ? '' : '<button class="fab" id="add">＋ 기록 추가</button>'}`;
-    app.querySelectorAll('[data-child]').forEach(b => b.onclick = () => { childId = b.dataset.child; render(); });
+    app.querySelectorAll('[data-child]').forEach(b => b.onclick = () => { childId = b.dataset.child; zoom = null; render(); });
     app.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { kind = b.dataset.kind; render(); });
     $('#addChild').onclick = () => childForm();
     if (store.demo) $('#exitDemo').onclick = exitDemo;
-    app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { recent = b.dataset.range === 'recent'; localStorage.setItem('range', b.dataset.range); render(); });
+    app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { recent = b.dataset.range === 'recent'; localStorage.setItem('range', b.dataset.range); zoom = null; render(); });
     if (!both) { $('#editChild').onclick = () => childForm(c); $('#add').onclick = () => measureForm(c);
       [['#shotStart'], ['#shotEdit'], ['#shotEnd', true]].forEach(([id, ending]) => { const b = $(id); if (b) b.onclick = () => shotForm(c, ending); }); }
     app.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => measureForm(c, c.measurements.find(m => m.id === tr.dataset.id)));
     $('#capture').onclick = () => saveChart().catch(fail);
+    if (zoom) $('#unzoom').onclick = () => { zoom = null; render(); };
     const svg = app.querySelector('svg'), hits = [...app.querySelectorAll('.hit')];
     const show = h => app.querySelector('.tip').textContent = h.dataset.tip;
     hits.forEach(h => h.onfocus = () => show(h));
@@ -294,6 +331,7 @@
       const near = hits.reduce((best, h) => !best || far(h) < far(best) ? h : best, null);
       if (near && far(near) <= 13) show(near);
     };
+    if (svg) dragZoom(svg);
   }
 
   async function refresh() {
