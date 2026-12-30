@@ -118,6 +118,7 @@
     // 최근 2년: 겹쳐 볼 때는 모든 아이의 마지막 2년이 들어오게
     const lasts = kids.map(x => x.pts.length ? Math.max(...x.pts.map(p => p.a)) : x.now);
     let lo = recent ? Math.max(0, Math.min(hi, ...lasts) - 24) : 0;
+    const max0 = hi; // 확대하지 않았을 때의 끝
     if (zoom) [lo, hi] = zoom;
     // 확대 중에는 선이 화면 끝까지 이어지도록 전체 점으로 선을 그리고 잘라낸다
     kids.forEach(x => { const all = x.pts.filter(p => zoom || p.a >= lo); x.pts = all.filter(p => p.a >= lo && p.a <= hi); x.line = all; });
@@ -176,10 +177,10 @@
       <h2>${label} 성장 그래프 <small>(${unit}, ${who})</small></h2>
       <div class="range">${[['all', '전체'], ['recent', '최근 2년']].map(([v, t]) => `<button class="${(v === 'recent') === recent ? 'on' : ''}" aria-pressed="${(v === 'recent') === recent}" data-range="${v}">${t}</button>`).join('')}</div>
       <div class="legend">${legend}</div>
-      <div class="chart"><svg viewBox="0 0 ${W} ${H}" data-lo="${lo}" data-hi="${hi}" data-left="${L}" data-width="${W - L - R}" role="img" aria-label="${kids.map(x => esc(x.c.name)).join(', ')} ${label} 성장 그래프">
+      <div class="chart"><svg viewBox="0 0 ${W} ${H}" data-lo="${lo}" data-hi="${hi}" data-max="${max0}" data-left="${L}" data-width="${W - L - R}" role="img" aria-label="${kids.map(x => esc(x.c.name)).join(', ')} ${label} 성장 그래프">
         <clipPath id="plot"><rect x="${L - 6}" y="0" width="${W - L - R + 12}" height="${H}"/></clipPath>
         ${grid}${back}<g clip-path="url(#plot)">${series}</g>
-      </svg></div><p class="tip muted" aria-live="polite">점을 누르면 그날 기록이 보여요. 옆으로 드래그하면 확대돼요.</p>
+      </svg></div><p class="tip muted" aria-live="polite">점을 누르면 그날 기록이 보여요. ${matchMedia('(pointer: coarse)').matches ? '두 손가락으로 벌리면' : '옆으로 드래그하면'} 확대돼요.</p>
       ${zoom ? '<button class="ghost" id="unzoom">↔ 원래대로</button> ' : ''}
       <button class="ghost" id="capture">📷 그래프 이미지 저장</button>
       ${switched ? '<p class="muted note">만 3세 미만 : WHO 기준<br>3세 이상 : 질병관리청 2017 성장도표</p>' : ''}</section>`;
@@ -264,17 +265,48 @@
       <table><thead><tr><th>날짜</th><th>키 cm</th><th>몸무게 kg</th></tr></thead><tbody>${rows}</tbody></table></section>` : '';
   }
 
-  // 옆으로 드래그한 구간을 확대 (세로 밀기는 화면 스크롤로 둔다)
-  function dragZoom(svg) {
-    const { lo, hi, left, width } = svg.dataset;
-    const at = e => Math.min(+left + +width, Math.max(+left, new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse()).x));
-    const age = x => +lo + (x - +left) / +width * (hi - lo);
-    let from = null, box = null;
+  // 확대: 마우스는 옆으로 드래그, 손가락은 두 개로 벌리거나 오므린다 (한 손가락은 화면 스크롤)
+  function dragZoom(svg, redraw) {
+    const left = +svg.dataset.left, width = +svg.dataset.width;
+    const point = e => new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+    const inside = x => Math.min(left + width, Math.max(left, x));
+    const age = x => +svg.dataset.lo + (x - left) / width * (svg.dataset.hi - svg.dataset.lo);
+    const fingers = new Map();
+    let from = null, box = null, pinch = null;
     const stop = () => { from = null; box?.remove(); box = null; };
-    svg.onpointerdown = e => { if (e.button === 0) from = at(e); };
+    const spread = () => { const [p, q] = [...fingers.values()]; return { d: Math.max(10, Math.hypot(p.x - q.x, p.y - q.y)), x: inside((p.x + q.x) / 2) }; };
+
+    function pinchTo() {
+      const now = spread(), span = Math.round(Math.max(3, pinch.span * pinch.d / now.d));
+      const max = +svg.dataset.max;
+      if (span >= max) zoom = null;
+      else {
+        const lo = Math.round(Math.min(227 - span, Math.max(0, pinch.age - (now.x - left) / width * span)));
+        zoom = [lo, lo + span];
+      }
+      // svg 자체는 그대로 두고 안쪽만 바꿔야 손가락 이벤트가 끊기지 않는다
+      const tmp = document.createElement('div');
+      tmp.innerHTML = redraw();
+      const next = tmp.querySelector('svg');
+      svg.innerHTML = next.innerHTML;
+      Object.assign(svg.dataset, next.dataset);
+    }
+
+    svg.onpointerdown = e => {
+      if (e.pointerType !== 'touch') { if (e.button === 0) from = inside(point(e).x); return; }
+      fingers.set(e.pointerId, point(e));
+      svg.setPointerCapture(e.pointerId);
+      if (fingers.size === 2) { const s = spread(); pinch = { d: s.d, age: age(s.x), span: svg.dataset.hi - svg.dataset.lo }; }
+    };
     svg.onpointermove = e => {
+      if (e.pointerType === 'touch') {
+        if (!fingers.has(e.pointerId)) return;
+        fingers.set(e.pointerId, point(e));
+        if (pinch && fingers.size === 2) pinchTo();
+        return;
+      }
       if (from == null) return;
-      const x = at(e);
+      const x = inside(point(e).x);
       if (!box) {
         if (Math.abs(x - from) < 8) return;
         svg.setPointerCapture(e.pointerId);
@@ -284,15 +316,20 @@
       }
       box.setAttribute('x', Math.min(from, x)); box.setAttribute('width', Math.abs(x - from));
     };
-    svg.onpointerup = e => {
-      if (!box) return stop();
-      const x = at(e);
+    svg.onpointerup = svg.onpointercancel = e => {
+      if (e.pointerType === 'touch') {
+        fingers.delete(e.pointerId);
+        if (pinch && !fingers.size) { pinch = null; render(); } // 점 누르기와 버튼을 새 그래프에 다시 연결
+        return;
+      }
+      if (!box || e.type === 'pointercancel') return stop();
+      const x = inside(point(e).x);
       let a = Math.floor(age(Math.min(from, x))), b = Math.ceil(age(Math.max(from, x)));
       stop();
       if (b - a < 3) { a = Math.max(0, Math.min(a, 224)); b = a + 3; } // 최소 3개월
       zoom = [a, b]; render();
     };
-    svg.onpointercancel = stop;
+    svg.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
   }
 
   function render() {
@@ -331,7 +368,7 @@
       const near = hits.reduce((best, h) => !best || far(h) < far(best) ? h : best, null);
       if (near && far(near) <= 13) show(near);
     };
-    if (svg) dragZoom(svg);
+    if (svg) dragZoom(svg, () => chart(both ? children : [c], kind));
   }
 
   async function refresh() {
