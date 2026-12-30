@@ -71,6 +71,12 @@
       ${compare}${stale >= 6 ? `<p class="muted">마지막으로 잰 지 ${stale}개월 지났어요.</p>` : ''}</section>`;
   }
 
+  // 점을 눌렀을 때 덧붙이는 또래 백분위
+  function pctText(k, sex, p) {
+    const v = percentile(k, sex, p.a, p.v);
+    return v == null ? '' : ` · 또래 백분위 ${Math.min(99, Math.max(1, Math.round(v)))}%`;
+  }
+
   // 차트: x축은 나이, 기록이 있는 구간에 맞춰 자동 조절. 아이를 여러 명 넘기면 겹쳐 그림
   function chart(list, k) {
     const { key, label, unit } = KIND[k];
@@ -117,7 +123,7 @@
 
     const series = kids.map(({ c, i, pts }) => `<g class="c${i % 4}">
       ${pts.length > 1 ? `<path class="child" d="${path(pts.map(p => [p.a, p.v]))}"/>` : ''}
-      ${pts.map(p => `<circle class="pt" cx="${X(p.a)}" cy="${Y(p.v)}" r="4.5"/><circle class="hit" cx="${X(p.a)}" cy="${Y(p.v)}" r="13" tabindex="0" data-tip="${kids.length > 1 ? esc(c.name) + ' · ' : ''}${p.date} · ${ageText(p.a)} · ${p.v.toFixed(1)}${unit}"/>`).join('')}</g>`).join('');
+      ${pts.map(p => `<circle class="pt" cx="${X(p.a)}" cy="${Y(p.v)}" r="4.5"/><circle class="hit" cx="${X(p.a)}" cy="${Y(p.v)}" r="13" tabindex="0" data-tip="${kids.length > 1 ? esc(c.name) + ' · ' : ''}${p.date} · ${ageText(p.a)} · ${p.v.toFixed(1)}${unit}${pctText(k, c.sex, p)}"/>`).join('')}</g>`).join('');
 
     const legend = kids.map(x => `<span><i class="dot c${x.i % 4}"></i>${esc(x.c.name)}</span>`).join('') + (banded
       ? '<span><i class="med"></i>또래 중간</span><span><i class="b1"></i>15~85%</span><span><i class="b2"></i>3~97%</span>'
