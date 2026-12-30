@@ -243,9 +243,8 @@
       <button type="button" class="ghost" id="backup">백업 파일 저장</button>
       <label>백업 불러오기 (기존 기록에 추가)<input type="file" id="restore" accept=".json"></label>
       ${store.cloud ? `<hr><button type="button" class="ghost" id="out">로그아웃</button>
-        ${fam ? '<button type="button" class="danger" id="leave">가족 나가기</button>' : ''}
-        <button type="button" class="danger" id="bye">탈퇴</button>` : ''}
-      <p><a href="privacy.html">개인정보 처리방침</a></p>
+        <p class="quiet">${fam ? '<button type="button" class="link" id="leave">가족 나가기</button><span>|</span>' : ''}<button type="button" class="link" id="bye">탈퇴</button></p>` : ''}
+      <p class="quiet"><a href="privacy.html">개인정보 처리방침</a></p>
       <div class="actions"><span></span><button type="button" data-close>닫기</button></div>`);
     const on = (id, fn) => { const b = f.querySelector(id); if (b) b.onclick = () => fn().catch(fail); };
     const LAST = '가족에 남은 사람이 없으면 아이 기록이 모두 삭제되고 되돌릴 수 없어요.';
