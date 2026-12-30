@@ -107,7 +107,6 @@
       grid += `<text x="${X(a)}" y="${H - 9}" text-anchor="middle">${tick(a)}</text>`;
 
     const switched = lo < 35 && hi > 36;
-    if (switched) grid += `<line class="switch" x1="${X(35.5)}" x2="${X(35.5)}" y1="${T}" y2="${H - B}"/><text x="${X(35.5)}" y="${T - 5}" text-anchor="middle">3세 기준 변경</text>`;
 
     let back;
     if (banded) {
@@ -129,7 +128,7 @@
       <div class="range">${[['all', '전체'], ['recent', '최근 2년']].map(([v, t]) => `<button class="${(v === 'recent') === recent ? 'on' : ''}" aria-pressed="${(v === 'recent') === recent}" data-range="${v}">${t}</button>`).join('')}</div>
       <div class="legend">${legend}</div>
       <div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${kids.map(x => esc(x.c.name)).join(', ')} ${label} 성장 그래프">
-        ${grid}${back}${switched ? `<line class="switch" x1="${X(35.5)}" x2="${X(35.5)}" y1="${T}" y2="${H - B}"/>` : ''}${series}
+        ${grid}${back}${series}
       </svg></div><p class="tip muted" aria-live="polite">점을 누르면 그날 기록이 보여요.</p>
       ${switched ? '<p class="muted note">만 3세 미만 : WHO 기준<br>3세 이상 : 질병관리청 2017 성장도표</p>' : ''}</section>`;
   }

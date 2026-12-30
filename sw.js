@@ -1,5 +1,5 @@
 // 네트워크 우선, 오프라인이면 캐시
-const CACHE = 'growth-v18';
+const CACHE = 'growth-v19';
 const FILES = ['./', 'index.html', 'style.css', 'config.js', 'growth-data.js', 'growth.js', 'store.js', 'app.js', 'manifest.webmanifest', 'icons/icon-192.png'];
 self.addEventListener('install', e => e.waitUntil(caches.open(CACHE).then(c => c.addAll(FILES.map(f => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting())));
 self.addEventListener('fetch', e => {
