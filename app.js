@@ -85,7 +85,7 @@
     const lo = recent ? Math.max(0, Math.min(hi, ...lasts) - 24) : 0;
     kids.forEach(x => x.pts = x.pts.filter(p => p.a >= lo));
     const every = [2, 3, 6, 12, 18, 24, 36, 48].find(s => (hi - lo) / s <= 6) || 48;
-    const tick = a => `${Math.floor(a / 12)}년${a % 12}개월`;
+    const tick = a => a === 0 ? '👶탄생' : `${Math.floor(a / 12)}년${a % 12}개월`;
 
     const months = []; for (let a = lo; a <= hi; a++) months.push(a);
     const sexes = [...new Set(kids.map(x => x.c.sex))];
