@@ -220,12 +220,20 @@
     return true;
   }
 
+  // 휴대폰은 공유 창(카카오톡 선택), 컴퓨터나 공유가 안 될 때는 링크 복사
+  let sharing = false;
   async function share(code) {
+    if (sharing) return;
+    sharing = true;
     const url = `${location.origin}${location.pathname}?invite=${code}`;
     try {
-      if (navigator.share) await navigator.share({ title: '키눈금 가족 초대', text: '우리 아이 성장 기록을 함께 봐요.', url });
-      else { await navigator.clipboard.writeText(url); alert('초대 링크를 복사했어요. 카카오톡에 붙여넣어 보내세요.'); }
-    } catch (e) { if (e.name !== 'AbortError') fail(e); }
+      if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
+        try { await navigator.share({ title: '키눈금 가족 초대', text: '우리 아이 성장 기록을 함께 봐요.', url }); return; }
+        catch (e) { if (e.name === 'AbortError') return; }
+      }
+      try { await navigator.clipboard.writeText(url); alert('초대 링크를 복사했어요. 카카오톡에 붙여넣어 보내세요.'); }
+      catch { prompt('아래 링크를 복사해서 카카오톡으로 보내세요.', url); }
+    } finally { sharing = false; }
   }
 
   async function settings() {
