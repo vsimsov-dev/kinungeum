@@ -66,7 +66,7 @@ h1{display:flex;align-items:center;gap:8px}h1 img{border-radius:10px}
 @media(prefers-color-scheme:dark){:root{--shot:#e64980}}
 svg path.child.shotline{stroke:var(--shot)}
 svg circle.pt.shotpt{fill:var(--shot)}
-.shotband{fill:var(--shot);opacity:.09}
+svg .dense circle.pt{stroke-width:1px}
 .legend .shotkey{background:var(--shot);border-radius:2px}
 p.shot{text-align:right;margin:4px 0 10px}
 .card.shot{align-items:center}

@@ -153,13 +153,13 @@
       return to < from ? null : [X(from), Math.max(2, X(to) - X(from))];
     };
     const spans = kids.map(x => span(x.c));
-    const shade = kids.length === 1 && spans[0]
-      ? `<rect class="shotband" x="${spans[0][0]}" y="${T}" width="${spans[0][1]}" height="${H - T - B}"/>` : '';
+    // 점 사이가 좁으면(매달 기록 등) 점을 작게
+    const dense = pts => pts.length > 1 && (X(pts.at(-1).a) - X(pts[0].a)) / (pts.length - 1) < 10;
 
-    const series = kids.map(({ c, i, pts }) => `<g class="c${i % 4}">
+    const series = kids.map(({ c, i, pts }) => `<g class="c${i % 4}${dense(pts) ? ' dense' : ''}">
       ${pts.length > 1 ? `<path class="child" d="${path(pts.map(p => [p.a, p.v]))}"/>` : ''}
       ${pts.length > 1 && spans[i] ? `<clipPath id="shot${i}"><rect x="${spans[i][0]}" y="0" width="${spans[i][1]}" height="${H}"/></clipPath><path class="child shotline" clip-path="url(#shot${i})" d="${path(pts.map(p => [p.a, p.v]))}"/>` : ''}
-      ${pts.map(p => `<circle class="pt${onShot(c, p.date) ? ' shotpt' : ''}" cx="${X(p.a)}" cy="${Y(p.v)}" r="4.5"/><circle class="hit" cx="${X(p.a)}" cy="${Y(p.v)}" r="13" tabindex="0" data-tip="${kids.length > 1 ? esc(c.name) + ' · ' : ''}${p.date} · ${ageText(p.a)} · ${p.v.toFixed(1)}${unit}${pctText(k, c.sex, p)}${onShot(c, p.date) ? ' · 💉주사 중' : ''}"/>`).join('')}</g>`).join('');
+      ${pts.map(p => `<circle class="pt${onShot(c, p.date) ? ' shotpt' : ''}" cx="${X(p.a)}" cy="${Y(p.v)}" r="${dense(pts) ? 2.5 : 4.5}"/><circle class="hit" cx="${X(p.a)}" cy="${Y(p.v)}" r="13" tabindex="0" data-tip="${kids.length > 1 ? esc(c.name) + ' · ' : ''}${p.date} · ${ageText(p.a)} · ${p.v.toFixed(1)}${unit}${pctText(k, c.sex, p)}${onShot(c, p.date) ? ' · 💉주사 중' : ''}"/>`).join('')}</g>`).join('');
 
     const legend = kids.map(x => `<span><i class="dot c${x.i % 4}"></i>${esc(x.c.name)}</span>`).join('') + (banded
       ? '<span><i class="med"></i>또래 중간</span><span><i class="b1"></i>15~85%</span><span><i class="b2"></i>3~97%</span>'
@@ -171,7 +171,7 @@
       <div class="range">${[['all', '전체'], ['recent', '최근 2년']].map(([v, t]) => `<button class="${(v === 'recent') === recent ? 'on' : ''}" aria-pressed="${(v === 'recent') === recent}" data-range="${v}">${t}</button>`).join('')}</div>
       <div class="legend">${legend}</div>
       <div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${kids.map(x => esc(x.c.name)).join(', ')} ${label} 성장 그래프">
-        ${grid}${shade}${back}${series}
+        ${grid}${back}${series}
       </svg></div><p class="tip muted" aria-live="polite">점을 누르면 그날 기록이 보여요.</p>
       ${switched ? '<p class="muted note">만 3세 미만 : WHO 기준<br>3세 이상 : 질병관리청 2017 성장도표</p>' : ''}</section>`;
   }
@@ -224,7 +224,15 @@
     if (!both) { $('#editChild').onclick = () => childForm(c); $('#add').onclick = () => measureForm(c);
       [['#shotStart'], ['#shotEdit'], ['#shotEnd', true]].forEach(([id, ending]) => { const b = $(id); if (b) b.onclick = () => shotForm(c, ending); }); }
     app.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => measureForm(c, c.measurements.find(m => m.id === tr.dataset.id)));
-    app.querySelectorAll('.hit').forEach(h => h.onclick = h.onfocus = h.onmouseenter = () => app.querySelector('.tip').textContent = h.dataset.tip);
+    const svg = app.querySelector('svg'), hits = [...app.querySelectorAll('.hit')];
+    const show = h => app.querySelector('.tip').textContent = h.dataset.tip;
+    hits.forEach(h => h.onfocus = () => show(h));
+    if (svg) svg.onclick = svg.onmousemove = e => {
+      const at = new DOMPoint(e.clientX, e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+      const far = h => Math.hypot(h.getAttribute('cx') - at.x, h.getAttribute('cy') - at.y);
+      const near = hits.reduce((best, h) => !best || far(h) < far(best) ? h : best, null);
+      if (near && far(near) <= 13) show(near);
+    };
   }
 
   async function refresh() {
