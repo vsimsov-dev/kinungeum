@@ -18,8 +18,9 @@ create table public.children (
   name text not null check (char_length(name) between 1 and 20),
   sex smallint not null check (sex in (1, 2)),
   birth date not null,
-  gh_start date,  -- 성장주사 시작일
-  gh_end date,    -- 성장주사 종료일 (비어 있으면 맞는 중)
+  gh_name text check (char_length(gh_name) <= 20),  -- 표시한 기간의 이름
+  gh_start date,  -- 기간 시작일
+  gh_end date,    -- 기간 종료일 (비어 있으면 진행 중)
   check (gh_end is null or (gh_start is not null and gh_end >= gh_start))
 );
 create table public.measurements (

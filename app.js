@@ -71,29 +71,32 @@
       ${compare}${stale >= 6 ? `<p class="muted">마지막으로 잰 지 ${stale}개월 지났어요.</p>` : ''}</section>`;
   }
 
-  // 성장주사 기간: 시작일부터 종료일까지 (종료일이 없으면 맞는 중)
+  // 표시한 기간: 시작일부터 종료일까지 (종료일이 없으면 진행 중)
   const onShot = (c, date) => !!c.gh_start && date >= c.gh_start && date <= (c.gh_end || today());
 
+  const shotName = c => c.gh_name || '표시한 기간';
+
   function shotForm(c, ending) {
-    const f = modal(`<h2>${esc(c.name)} 성장주사</h2>
-      <label>맞기 시작한 날<input type="date" name="start" required min="${c.birth}" max="${today()}" value="${c.gh_start || today()}"></label>
-      <label>끝난 날 (맞는 중이면 비워 두세요)<input type="date" name="end" min="${c.birth}" max="${today()}" value="${c.gh_end || (ending ? today() : '')}"></label>
+    const f = modal(`<h2>${esc(c.name)} 기간 표시</h2>
+      <label>기간 이름<input name="label" required maxlength="20" placeholder="예: 운동, 영양, 생활습관, 주사" value="${esc(c.gh_name || '')}"></label>
+      <label>시작한 날<input type="date" name="start" required min="${c.birth}" max="${today()}" value="${c.gh_start || today()}"></label>
+      <label>끝난 날 (진행 중이면 비워 두세요)<input type="date" name="end" min="${c.birth}" max="${today()}" value="${c.gh_end || (ending ? today() : '')}"></label>
       <div class="actions">${c.gh_start ? '<button type="button" class="danger" id="del">기간 삭제</button>' : ''}<span></span>
       <button type="button" class="ghost" data-close>취소</button><button>저장</button></div>`,
       v => {
         if (v.end && v.end < v.start) return alert('끝난 날은 시작한 날보다 빠를 수 없어요.');
-        run(async () => { await store.saveChild({ id: c.id, name: c.name, sex: c.sex, birth: c.birth, gh_start: v.start, gh_end: v.end || null }); dlg.close(); });
+        run(async () => { await store.saveChild({ id: c.id, name: c.name, sex: c.sex, birth: c.birth, gh_name: v.label.trim(), gh_start: v.start, gh_end: v.end || null }); dlg.close(); });
       });
     const del = f.querySelector('#del');
-    if (del) del.onclick = () => confirm('성장주사 기간을 지울까요? 키·몸무게 기록은 그대로 남아요.') &&
-      run(async () => { await store.saveChild({ id: c.id, name: c.name, sex: c.sex, birth: c.birth, gh_start: null, gh_end: null }); dlg.close(); });
+    if (del) del.onclick = () => confirm('표시한 기간을 지울까요? 키·몸무게 기록은 그대로 남아요.') &&
+      run(async () => { await store.saveChild({ id: c.id, name: c.name, sex: c.sex, birth: c.birth, gh_name: null, gh_start: null, gh_end: null }); dlg.close(); });
   }
 
   function shotCard(c) {
-    if (!c.gh_start) return '<p class="shot"><button class="ghost" id="shotStart">💉 성장주사 맞는 중 표시하기</button></p>';
-    const text = c.gh_end ? `${c.gh_start} ~ ${c.gh_end}` : `${c.gh_start}부터 맞는 중`;
-    return `<section class="card shot row"><span>💉 성장주사<br><small>${text}</small></span><span>
-      ${c.gh_end ? '' : '<button id="shotEnd">주사 종료</button> '}<button class="ghost" id="shotEdit">수정</button></span></section>`;
+    if (!c.gh_start) return '<p class="shot"><button class="ghost" id="shotStart">🗓️ 기간 표시하기</button></p>';
+    const text = c.gh_end ? `${c.gh_start} ~ ${c.gh_end}` : `${c.gh_start}부터 진행 중`;
+    return `<section class="card shot row"><span>🗓️ ${esc(shotName(c))}<br><small>${text}</small></span><span>
+      ${c.gh_end ? '' : '<button id="shotEnd">기간 종료</button> '}<button class="ghost" id="shotEdit">수정</button></span></section>`;
   }
 
   // 점을 눌렀을 때 덧붙이는 또래 백분위
@@ -159,12 +162,12 @@
     const series = kids.map(({ c, i, pts }) => `<g class="c${i % 4}${dense(pts) ? ' dense' : ''}">
       ${pts.length > 1 ? `<path class="child" d="${path(pts.map(p => [p.a, p.v]))}"/>` : ''}
       ${pts.length > 1 && spans[i] ? `<clipPath id="shot${i}"><rect x="${spans[i][0]}" y="0" width="${spans[i][1]}" height="${H}"/></clipPath><path class="child shotline" clip-path="url(#shot${i})" d="${path(pts.map(p => [p.a, p.v]))}"/>` : ''}
-      ${pts.map(p => `<circle class="pt${onShot(c, p.date) ? ' shotpt' : ''}" cx="${X(p.a)}" cy="${Y(p.v)}" r="${dense(pts) ? 2.5 : 4.5}"/><circle class="hit" cx="${X(p.a)}" cy="${Y(p.v)}" r="13" tabindex="0" data-tip="${kids.length > 1 ? esc(c.name) + ' · ' : ''}${p.date} · ${ageText(p.a)} · ${p.v.toFixed(1)}${unit}${pctText(k, c.sex, p)}${onShot(c, p.date) ? ' · 💉주사 중' : ''}"/>`).join('')}</g>`).join('');
+      ${pts.map(p => `<circle class="pt${onShot(c, p.date) ? ' shotpt' : ''}" cx="${X(p.a)}" cy="${Y(p.v)}" r="${dense(pts) ? 2.5 : 4.5}"/><circle class="hit" cx="${X(p.a)}" cy="${Y(p.v)}" r="13" tabindex="0" data-tip="${kids.length > 1 ? esc(c.name) + ' · ' : ''}${p.date} · ${ageText(p.a)} · ${p.v.toFixed(1)}${unit}${pctText(k, c.sex, p)}${onShot(c, p.date) ? ' · 🗓️' + esc(shotName(c)) : ''}"/>`).join('')}</g>`).join('');
 
     const legend = kids.map(x => `<span><i class="dot c${x.i % 4}"></i>${esc(x.c.name)}</span>`).join('') + (banded
       ? '<span><i class="med"></i>또래 중간</span><span><i class="b1"></i>15~85%</span><span><i class="b2"></i>3~97%</span>'
       : sexes.map(s => `<span><i class="med dash c${kids.find(x => x.c.sex === s).i % 4}"></i>${s == 1 ? '남아' : '여아'} 또래 중간</span>`).join(''))
-      + (spans.some(Boolean) ? '<span><i class="shotkey"></i>성장주사 기간</span>' : '');
+      + (spans.some(Boolean) ? `<span><i class="shotkey"></i>${[...new Set(kids.filter((x, i) => spans[i]).map(x => esc(shotName(x.c))))].join(', ')}</span>` : '');
     const who = banded ? (s0 == 1 ? '남아' : '여아') : '같은 나이끼리 비교';
     return `<section class="card">
       <h2>${label} 성장 그래프 <small>(${unit}, ${who})</small></h2>
@@ -250,7 +253,7 @@
       const a = ageMonths(c.birth, m.date);
       const cell = (k, v) => { if (v == null) return '<td>–</td>'; const p = percentile(k, c.sex, a, Number(v));
         return `<td>${Number(v).toFixed(1)}${p == null ? '' : `<small>${Math.min(100, Math.max(1, Math.round(p)))}번째</small>`}</td>`; };
-      return `<tr tabindex="0" data-id="${m.id}"><td>${m.date}${onShot(c, m.date) ? ' 💉' : ''}<small>${ageText(a)}</small></td>${cell('height', m.h)}${cell('weight', m.w)}</tr>`;
+      return `<tr tabindex="0" data-id="${m.id}"><td>${m.date}${onShot(c, m.date) ? ' 🗓️' : ''}<small>${ageText(a)}</small></td>${cell('height', m.h)}${cell('weight', m.w)}</tr>`;
     }).join('');
     return rows ? `<section class="card"><h2>기록 <small>(누르면 수정)</small></h2>
       <table><thead><tr><th>날짜</th><th>키 cm</th><th>몸무게 kg</th></tr></thead><tbody>${rows}</tbody></table></section>` : '';
@@ -408,7 +411,7 @@
       for (const c of data.children) {
         const find = async () => (await store.load()).find(x => x.name === c.name && x.birth === c.birth);
         let t = await find();
-        if (!t) { await store.saveChild({ name: c.name, sex: c.sex, birth: c.birth, gh_start: c.gh_start || null, gh_end: c.gh_end || null }); t = await find(); }
+        if (!t) { await store.saveChild({ name: c.name, sex: c.sex, birth: c.birth, gh_name: c.gh_name || null, gh_start: c.gh_start || null, gh_end: c.gh_end || null }); t = await find(); }
         for (const m of c.measurements)
           if (!t.measurements.some(x => x.date === m.date)) await store.saveMeasure(t.id, { date: m.date, h: m.h, w: m.w });
       }
