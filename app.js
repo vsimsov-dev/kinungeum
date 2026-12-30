@@ -201,11 +201,12 @@
   }
 
   function familyScreen() {
-    app.innerHTML = `<section class="card"><h2>가족 연결</h2>
+    app.innerHTML = `<section class="card stack"><h2>가족 연결</h2>
       <p>${invite() ? '초대받은 가족에 참여할까요?' : '처음이면 가족을 만들고, 초대를 받았다면 초대코드를 입력하세요.'}</p>
       <form id="join"><label>초대코드<input name="code" required autocapitalize="off" autocomplete="off" value="${esc(invite() || '')}"></label><button${invite() ? '' : ' class="ghost"'}>참여하기</button></form>
+      <div class="or">또는</div>
       <button id="create"${invite() ? ' class="ghost"' : ''}>새 가족 만들기</button>
-      <p><button class="link" id="out">로그아웃</button></p></section>`;
+      <p class="out"><button class="link" id="out">로그아웃</button></p></section>`;
     $('#create').onclick = async () => { try { await store.createFamily(); clearInvite(); await start(); } catch (e) { fail(e); } };
     $('#join').onsubmit = async e => {
       e.preventDefault();
