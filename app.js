@@ -131,7 +131,7 @@
       <div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${kids.map(x => esc(x.c.name)).join(', ')} ${label} 성장 그래프">
         ${grid}${back}${switched ? `<line class="switch" x1="${X(35.5)}" x2="${X(35.5)}" y1="${T}" y2="${H - B}"/>` : ''}${series}
       </svg></div><p class="tip muted" aria-live="polite">점을 누르면 그날 기록이 보여요.</p>
-      ${switched ? '<p class="muted note">만 3세 미만은 WHO 기준, 3세부터는 한국 아이들 자료예요. 비교 대상이 바뀌어 선이 꺾이고, 이 무렵에는 순위가 갑자기 달라질 수 있어요.</p>' : ''}</section>`;
+      ${switched ? '<p class="muted note">만 3세 미만 : WHO 기준<br>3세 이상 : 질병관리청 2017 성장도표</p>' : ''}</section>`;
   }
 
   // 함께 보기: 아이마다 가장 최근 기록 한 줄
