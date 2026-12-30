@@ -54,3 +54,5 @@ dialog form>button.ghost{display:block;width:100%;margin-top:8px}
 .range{display:flex;gap:6px;margin-bottom:8px}
 .range button{font-size:13px;padding:4px 12px;border-radius:99px;background:transparent;border-color:var(--line);color:var(--muted)}
 .range button.on{background:var(--brand);border-color:var(--brand);color:var(--on-brand)}
+.switch{stroke:var(--muted);stroke-width:1;stroke-dasharray:3 3}
+.card p.note{font-size:12px}
