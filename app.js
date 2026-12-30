@@ -77,17 +77,11 @@
     const kids = list.map((c, i) => ({ c, i, now: ageMonths(c.birth, today()),
       pts: c.measurements.filter(m => m[key] != null).map(m => ({ a: ageMonths(c.birth, m.date), v: Number(m[key]), date: m.date })) }));
     const all = kids.flatMap(x => x.pts);
-    const ages = all.length ? all.map(p => p.a) : kids.map(x => x.now);
-    const min = Math.min(...ages), max = Math.max(...ages), pad = Math.max(2, Math.round((max - min) * 0.08));
-    let lo = min - pad, hi = max + pad;
-    if (hi - lo < 12) { const mid = Math.round((lo + hi) / 2); lo = mid - 6; hi = mid + 6; }
-    if (lo < 0) { hi -= lo; lo = 0; }
-    if (hi > 227) { lo = Math.max(0, lo - (hi - 227)); hi = 227; }
-    // 겹쳐 보는 아이가 모두 36개월 미만이면 개월, 아니면 나이(세)
-    const inMonths = kids.every(x => x.now < 36);
-    const steps = inMonths ? [1, 2, 3, 6, 12] : [3, 6, 12, 24, 36];
-    const every = steps.find(s => (hi - lo) / s <= 7) || steps.at(-1);
-    const tick = a => inMonths ? `${a}개월` : a % 12 ? `${Math.floor(a / 12)}세${a % 12}` : `${a / 12}세`;
+    // x축은 태어난 때(0)부터 가장 최근 기록(없으면 지금 나이)까지, 최소 1년
+    const max = all.length ? Math.max(...all.map(p => p.a)) : Math.max(...kids.map(x => x.now));
+    const lo = 0, hi = Math.min(227, Math.max(12, max + Math.max(2, Math.round(max * 0.05))));
+    const every = [2, 3, 6, 12, 18, 24, 36, 48].find(s => hi / s <= 6) || 48;
+    const tick = a => `${Math.floor(a / 12)}년${a % 12}개월`;
 
     const months = []; for (let a = lo; a <= hi; a++) months.push(a);
     const sexes = [...new Set(kids.map(x => x.c.sex))];
