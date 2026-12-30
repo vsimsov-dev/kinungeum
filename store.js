@@ -42,11 +42,12 @@
       async newCode() { ok(await sb.rpc('new_invite_code')); },
       async deleteAccount() { ok(await sb.rpc('delete_account')); await sb.auth.signOut({ scope: 'local' }); },
       async load() {
-        const rows = ok(await sb.from('children').select('id,name,sex,birth,measurements(id,date,h,w)').order('birth'));
+        const rows = ok(await sb.from('children').select('id,name,sex,birth,gh_start,gh_end,measurements(id,date,h,w)').order('birth'));
         return rows;
       },
-      async saveChild({ id, name, sex, birth }) {
-        const row = { name, sex, birth };
+      async saveChild({ id, name, sex, birth, gh_start, gh_end }) {
+        // 주사 기간은 넘겨받았을 때만 바꾼다 (이름 수정 때 지워지지 않게)
+        const row = { name, sex, birth, ...(gh_start !== undefined && { gh_start, gh_end }) };
         if (!id && !await this.family()) await this.createFamily();
         ok(id ? await sb.from('children').update(row).eq('id', id) : await sb.from('children').insert(row));
       },

@@ -17,7 +17,10 @@ create table public.children (
   family_id uuid not null default public.my_family() references public.families on delete cascade,
   name text not null check (char_length(name) between 1 and 20),
   sex smallint not null check (sex in (1, 2)),
-  birth date not null
+  birth date not null,
+  gh_start date,  -- 성장주사 시작일
+  gh_end date,    -- 성장주사 종료일 (비어 있으면 맞는 중)
+  check (gh_end is null or (gh_start is not null and gh_end >= gh_start))
 );
 create table public.measurements (
   id uuid primary key default gen_random_uuid(),
