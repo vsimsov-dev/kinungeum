@@ -6,7 +6,7 @@
   const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   const ageText = m => `${Math.floor(m / 12)}세 ${m % 12}개월`;
   const KIND = { height: { key: 'h', label: '키', unit: 'cm' }, weight: { key: 'w', label: '몸무게', unit: 'kg' } };
-  let store, children = [], childId = localStorage.getItem('childId'), kind = 'height', recent = localStorage.getItem('range') === 'recent';
+  let store, realStore, children = [], childId = localStorage.getItem('childId'), kind = 'height', recent = localStorage.getItem('range') === 'recent';
 
   const fail = e => alert('문제가 생겼어요: ' + (e.message || e));
   const run = async fn => { try { await fn(); await refresh(); } catch (e) { fail(e); } };
@@ -270,7 +270,7 @@
     const c = children.find(x => x.id === childId) || children[0];
     childId = both ? 'all' : c.id; localStorage.setItem('childId', childId);
     const chip = (id, text) => `<button class="chip${id === childId ? ' on' : ''}" data-child="${id}">${text}</button>`;
-    app.innerHTML = `${store.demo ? '<p class="card muted">둘러보기 중이에요. 예시 데이터이며 저장되지 않아요.</p>' : ''}<nav class="chips">${children.map(x => chip(x.id, esc(x.name))).join('')}${children.length > 1 ? chip('all', '함께 보기') : ''}<button class="chip" id="addChild">＋</button></nav>
+    app.innerHTML = `${store.demo ? '<p class="card muted">둘러보기 중이에요. 예시 데이터이며 저장되지 않아요. <button class="link" id="exitDemo">나가기</button></p>' : ''}<nav class="chips">${children.map(x => chip(x.id, esc(x.name))).join('')}${children.length > 1 ? chip('all', '함께 보기') : ''}<button class="chip" id="addChild">＋</button></nav>
       ${both ? '' : `<p class="muted row"><span>지금 ${ageText(ageMonths(c.birth, today()))}</span><button class="link" id="editChild">정보 수정</button></p>`}
       <nav class="tabs">${Object.entries(KIND).map(([k, v]) => `<button class="${k === kind ? 'on' : ''}" data-kind="${k}">${v.label}</button>`).join('')}</nav>
       ${both ? chart(children, kind) + latest(kind) : chart([c], kind) + shotCard(c) + summary(c, kind) + history(c)}
@@ -279,6 +279,7 @@
     app.querySelectorAll('[data-child]').forEach(b => b.onclick = () => { childId = b.dataset.child; render(); });
     app.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { kind = b.dataset.kind; render(); });
     $('#addChild').onclick = () => childForm();
+    if (store.demo) $('#exitDemo').onclick = exitDemo;
     app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { recent = b.dataset.range === 'recent'; localStorage.setItem('range', b.dataset.range); render(); });
     if (!both) { $('#editChild').onclick = () => childForm(c); $('#add').onclick = () => measureForm(c);
       [['#shotStart'], ['#shotEdit'], ['#shotEnd', true]].forEach(([id, ending]) => { const b = $(id); if (b) b.onclick = () => shotForm(c, ending); }); }
@@ -315,11 +316,8 @@
       <p class="muted">시작하면 <a href="privacy.html">개인정보 처리방침</a>에 동의하고, 아이의 보호자임을 확인하는 것으로 봅니다.</p></section>`;
     $('#kakao').onclick = () => store.signInKakao().catch(fail);
     $('#demo').onclick = () => {
-      const real = store;
+      realStore = store;
       store = window.demoStore(); childId = 'demo1';
-      const btn = $('#settingsBtn');
-      btn.textContent = '나가기';
-      btn.onclick = () => { store = real; btn.onclick = openSettings; start().catch(fail); };
       refresh().catch(fail);
     };
     if (inKakao) $('#ext').onclick = () => location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.origin + location.pathname + (invite() ? '?invite=' + invite() : ''));
@@ -375,25 +373,40 @@
 
   const openSettings = () => settings().catch(fail);
 
+  // 둘러보기를 끝내고 로그인 화면으로
+  function exitDemo() { store = realStore; if (dlg.open) dlg.close(); start().catch(fail); }
+
+  // 둘러보기의 설정 화면: 모양은 똑같이 보여주고, 계정·가족 기능은 설명만 한다
+  const DEMO_NOTES = {
+    '#share': '카카오톡 친구나 채팅방을 골라 가족 초대를 보내요.',
+    '#copy': '가족 초대 링크를 복사해요.',
+    '#newcode': '초대코드를 새로 만들어 전에 보낸 초대를 막아요.',
+    '#joinBtn': '받은 초대코드를 넣어 가족의 기록을 함께 봐요.',
+    '#leave': '연결된 가족에서 나가요.',
+    '#bye': '계정을 삭제해요.',
+  };
+
   async function settings() {
     if (!store) return;
-    const signedIn = store.cloud && !!await store.session();
-    let fam = signedIn ? await store.family() : null;
+    const demo = !!store.demo, account = store.cloud || demo;
+    const signedIn = !demo && store.cloud && !!await store.session();
+    let fam = demo ? { code: 'sample000000' } : signedIn ? await store.family() : null;
     // 초대 버튼을 누르자마자 보낼 수 있게 가족과 SDK를 미리 준비
     if (signedIn && !fam) { await store.createFamily(); fam = await store.family(); }
     if (signedIn) await loadKakao();
     const f = modal(`<h2>설정</h2>
-      ${signedIn ? `<h3>가족 연결</h3><button type="button" class="kakao" id="share">카카오톡으로 가족 초대</button>
+      ${demo ? '<p class="muted">둘러보기용 예시 화면이에요. 실제로 초대하거나 계정을 바꾸지 않아요.</p>' : ''}
+      ${signedIn || demo ? `<h3>가족 연결</h3><button type="button" class="kakao" id="share">카카오톡으로 가족 초대</button>
         <button type="button" class="ghost" id="copy">초대 링크 복사</button>
         <p class="muted">초대를 받은 사람은 아이 기록을 보고 고칠 수 있어요. 가족에게만 보내세요.</p>` : ''}
       ${fam ? `<p>내 초대코드<br><b class="code">${esc(fam.code)}</b></p>
         <button type="button" class="ghost" id="newcode">초대코드 새로 만들기</button>` : ''}
-      ${signedIn && !children.length ? `<label>받은 초대코드<input id="code" autocapitalize="off" autocomplete="off"></label>
+      ${demo || (signedIn && !children.length) ? `<label>받은 초대코드<input id="code" autocapitalize="off" autocomplete="off"></label>
         <button type="button" class="ghost" id="joinBtn">초대코드로 참여하기</button>` : ''}
-      ${store.cloud ? '' : '<p class="muted">지금은 이 폰에만 저장돼요. 앱 데이터를 지우면 기록도 사라지니 가끔 백업하세요.</p>'}
+      ${account ? '' : '<p class="muted">지금은 이 폰에만 저장돼요. 앱 데이터를 지우면 기록도 사라지니 가끔 백업하세요.</p>'}
       <button type="button" class="ghost" id="backup">백업 파일 저장</button>
       <label>백업 불러오기 (기존 기록에 추가)<input type="file" id="restore" accept=".json"></label>
-      ${store.cloud ? `<hr><button type="button" class="ghost" id="out">로그아웃</button>
+      ${account ? `<hr><button type="button" class="ghost" id="out">${demo ? '둘러보기 나가기' : '로그아웃'}</button>
         <p class="quiet">${fam ? '<button type="button" class="link" id="leave">가족 나가기</button><span>|</span>' : ''}<button type="button" class="link" id="bye">탈퇴</button></p>` : ''}
       <p class="quiet"><a href="privacy.html">개인정보 처리방침</a></p>
       <div class="actions"><span></span><button type="button" data-close>닫기</button></div>`);
@@ -417,6 +430,13 @@
       a.href = URL.createObjectURL(new Blob([JSON.stringify({ children })], { type: 'application/json' }));
       a.download = `키눈금_백업_${today()}.json`; a.click();
     };
+    if (demo) {
+      for (const [id, note] of Object.entries(DEMO_NOTES)) {
+        const b = f.querySelector(id);
+        if (b) b.onclick = () => alert(note + '\n둘러보기에서는 실행되지 않아요.');
+      }
+      out.onclick = exitDemo;
+    }
     f.querySelector('#restore').onchange = e => run(async () => {
       const data = JSON.parse(await e.target.files[0].text());
       for (const c of data.children) {
