@@ -6,7 +6,7 @@
   const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
   const ageText = m => `${Math.floor(m / 12)}세 ${m % 12}개월`;
   const KIND = { height: { key: 'h', label: '키', unit: 'cm' }, weight: { key: 'w', label: '몸무게', unit: 'kg' } };
-  let store, children = [], childId = localStorage.getItem('childId'), kind = 'height';
+  let store, children = [], childId = localStorage.getItem('childId'), kind = 'height', recent = localStorage.getItem('range') === 'recent';
 
   const fail = e => alert('문제가 생겼어요: ' + (e.message || e));
   const run = async fn => { try { await fn(); await refresh(); } catch (e) { fail(e); } };
@@ -79,8 +79,12 @@
     const all = kids.flatMap(x => x.pts);
     // x축은 태어난 때(0)부터 가장 최근 기록(없으면 지금 나이)까지, 최소 1년
     const max = all.length ? Math.max(...all.map(p => p.a)) : Math.max(...kids.map(x => x.now));
-    const lo = 0, hi = Math.min(227, Math.max(12, max + Math.max(2, Math.round(max * 0.05))));
-    const every = [2, 3, 6, 12, 18, 24, 36, 48].find(s => hi / s <= 6) || 48;
+    const hi = Math.min(227, Math.max(12, max + Math.max(2, Math.round((recent ? 24 : max) * 0.05))));
+    // 최근 2년: 겹쳐 볼 때는 모든 아이의 마지막 2년이 들어오게
+    const lasts = kids.map(x => x.pts.length ? Math.max(...x.pts.map(p => p.a)) : x.now);
+    const lo = recent ? Math.max(0, Math.min(hi, ...lasts) - 24) : 0;
+    kids.forEach(x => x.pts = x.pts.filter(p => p.a >= lo));
+    const every = [2, 3, 6, 12, 18, 24, 36, 48].find(s => (hi - lo) / s <= 6) || 48;
     const tick = a => `${Math.floor(a / 12)}년${a % 12}개월`;
 
     const months = []; for (let a = lo; a <= hi; a++) months.push(a);
@@ -89,7 +93,7 @@
     const line = (sex, z) => months.map(a => [a, valueAt(k, sex, a, z)]);
     const Z3 = 1.880794, Z15 = 1.036433, s0 = sexes[0];
     const refs = banded ? [line(s0, -Z3), line(s0, Z3), line(s0, 0)] : sexes.map(s => line(s, 0));
-    const ys = refs.flat().map(d => d[1]).concat(all.map(p => p.v));
+    const ys = refs.flat().map(d => d[1]).concat(kids.flatMap(x => x.pts.map(p => p.v)));
     const yMin = Math.min(...ys), yMax = Math.max(...ys);
     const step = [1, 2, 5, 10, 20].find(s => (yMax - yMin) / s <= 6) || 20;
     const y0 = Math.floor(yMin / step) * step, y1 = Math.ceil(yMax / step) * step;
@@ -119,6 +123,7 @@
     const who = banded ? (s0 == 1 ? '남아' : '여아') : '같은 나이끼리 비교';
     return `<section class="card">
       <h2>${label} 성장 그래프 <small>(${unit}, ${who})</small></h2>
+      <div class="range">${[['all', '전체'], ['recent', '최근 2년']].map(([v, t]) => `<button class="${(v === 'recent') === recent ? 'on' : ''}" aria-pressed="${(v === 'recent') === recent}" data-range="${v}">${t}</button>`).join('')}</div>
       <div class="legend">${legend}</div>
       <div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${kids.map(x => esc(x.c.name)).join(', ')} ${label} 성장 그래프">
         ${grid}${back}${series}
@@ -169,6 +174,7 @@
     app.querySelectorAll('[data-child]').forEach(b => b.onclick = () => { childId = b.dataset.child; render(); });
     app.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { kind = b.dataset.kind; render(); });
     $('#addChild').onclick = () => childForm();
+    app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { recent = b.dataset.range === 'recent'; localStorage.setItem('range', b.dataset.range); render(); });
     if (!both) { $('#editChild').onclick = () => childForm(c); $('#add').onclick = () => measureForm(c); }
     app.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => measureForm(c, c.measurements.find(m => m.id === tr.dataset.id)));
     app.querySelectorAll('.hit').forEach(h => h.onclick = h.onfocus = h.onmouseenter = () => app.querySelector('.tip').textContent = h.dataset.tip);
