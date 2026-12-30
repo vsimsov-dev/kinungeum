@@ -1,0 +1,72 @@
+// 저장소: config.js가 비어 있으면 localStorage, 채워져 있으면 Supabase
+(function () {
+  const KEY = 'child-growth-v1';
+  const uid = () => crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36) + Math.random().toString(36).slice(2);
+
+  const local = {
+    cloud: false,
+    read() { return JSON.parse(localStorage.getItem(KEY) || '{"children":[]}'); },
+    write(d) { localStorage.setItem(KEY, JSON.stringify(d)); },
+    async load() { return this.read().children; },
+    async saveChild(c) {
+      const d = this.read(), old = d.children.find(x => x.id === c.id);
+      if (old) Object.assign(old, c); else d.children.push({ ...c, id: uid(), measurements: [] });
+      this.write(d);
+    },
+    async deleteChild(id) { const d = this.read(); d.children = d.children.filter(c => c.id !== id); this.write(d); },
+    async saveMeasure(childId, m) {
+      const d = this.read(), list = d.children.find(c => c.id === childId).measurements;
+      const old = list.find(x => x.id === m.id);
+      if (old) Object.assign(old, m); else list.push({ ...m, id: uid() });
+      this.write(d);
+    },
+    async deleteMeasure(childId, id) {
+      const d = this.read(), c = d.children.find(c => c.id === childId);
+      c.measurements = c.measurements.filter(m => m.id !== id); this.write(d);
+    },
+  };
+
+  function cloud(sb) {
+    const ok = ({ data, error }) => { if (error) throw error; return data; };
+    return {
+      cloud: true, sb,
+      async session() { return ok(await sb.auth.getSession()).session; },
+      async signInKakao() {
+        ok(await sb.auth.signInWithOAuth({ provider: 'kakao', options: { redirectTo: location.origin + location.pathname } }));
+      },
+      async signOut() { ok(await sb.auth.signOut()); },
+      async family() { return ok(await sb.from('families').select('id,code').maybeSingle()); },
+      async createFamily() { ok(await sb.rpc('create_family')); },
+      async joinFamily(code) { ok(await sb.rpc('join_family', { invite_code: code })); },
+      async leaveFamily() { ok(await sb.rpc('leave_family')); },
+      async newCode() { ok(await sb.rpc('new_invite_code')); },
+      async deleteAccount() { ok(await sb.rpc('delete_account')); await sb.auth.signOut({ scope: 'local' }); },
+      async load() {
+        const rows = ok(await sb.from('children').select('id,name,sex,birth,measurements(id,date,h,w)').order('birth'));
+        return rows;
+      },
+      async saveChild({ id, name, sex, birth }) {
+        const row = { name, sex, birth };
+        ok(id ? await sb.from('children').update(row).eq('id', id) : await sb.from('children').insert(row));
+      },
+      async deleteChild(id) { ok(await sb.from('children').delete().eq('id', id)); },
+      async saveMeasure(child_id, { id, date, h, w }) {
+        const row = { child_id, date, h, w };
+        ok(id ? await sb.from('measurements').update(row).eq('id', id) : await sb.from('measurements').insert(row));
+      },
+      async deleteMeasure(_, id) { ok(await sb.from('measurements').delete().eq('id', id)); },
+    };
+  }
+
+  window.createStore = async function () {
+    const { SUPABASE_URL: url, SUPABASE_KEY: key } = window.CONFIG;
+    if (!url || !key) return local;
+    await new Promise((res, rej) => {
+      const s = document.createElement('script');
+      s.src = 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2';
+      s.onload = res; s.onerror = () => rej(new Error('인터넷 연결을 확인해 주세요.'));
+      document.head.append(s);
+    });
+    return cloud(window.supabase.createClient(url, key));
+  };
+})();

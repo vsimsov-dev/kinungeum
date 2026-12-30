@@ -1,0 +1,287 @@
+(async function () {
+  const { ageMonths, percentile, valueAt } = window.Growth;
+  const $ = s => document.querySelector(s);
+  const app = $('#app'), dlg = $('#dlg');
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); };
+  const ageText = m => `${Math.floor(m / 12)}세 ${m % 12}개월`;
+  const KIND = { height: { key: 'h', label: '키', unit: 'cm' }, weight: { key: 'w', label: '몸무게', unit: 'kg' } };
+  let store, children = [], childId = localStorage.getItem('childId'), kind = 'height';
+
+  const fail = e => alert('문제가 생겼어요: ' + (e.message || e));
+  const run = async fn => { try { await fn(); await refresh(); } catch (e) { fail(e); } };
+
+  function modal(html, onSubmit) {
+    dlg.innerHTML = `<form method="dialog">${html}</form>`;
+    const f = dlg.querySelector('form');
+    f.querySelectorAll('[data-close]').forEach(b => b.onclick = () => dlg.close());
+    f.onsubmit = e => { e.preventDefault(); onSubmit && onSubmit(Object.fromEntries(new FormData(f)), e.submitter); };
+    dlg.showModal();
+    return f;
+  }
+
+  function childForm(c = {}) {
+    const f = modal(`<h2>${c.id ? '아이 정보 수정' : '아이 추가'}</h2>
+      <label>이름<input name="name" required maxlength="20" value="${esc(c.name || '')}"></label>
+      <label>성별<select name="sex" required><option value="">선택</option><option value="1">남자</option><option value="2">여자</option></select></label>
+      <label>생년월일<input type="date" name="birth" required max="${today()}" value="${c.birth || ''}"></label>
+      <div class="actions">${c.id ? '<button type="button" class="danger" id="del">삭제</button>' : ''}<span></span>
+      <button type="button" class="ghost" data-close>취소</button><button>저장</button></div>`,
+      v => run(async () => { await store.saveChild({ id: c.id, name: v.name.trim(), sex: Number(v.sex), birth: v.birth }); dlg.close(); }));
+    if (c.sex) f.sex.value = c.sex;
+    const del = f.querySelector('#del');
+    if (del) del.onclick = () => confirm(`${c.name}의 기록이 모두 지워지고 되돌릴 수 없어요. 삭제할까요?`) &&
+      run(async () => { await store.deleteChild(c.id); dlg.close(); });
+  }
+
+  function measureForm(c, m = {}) {
+    const f = modal(`<h2>${esc(c.name)} ${m.id ? '기록 수정' : '새 기록'}</h2>
+      <label>잰 날짜<input type="date" name="date" required min="${c.birth}" max="${today()}" value="${m.date || today()}"></label>
+      <label>키 (cm)<input type="number" name="h" step="0.1" min="30" max="220" inputmode="decimal" value="${m.h ?? ''}"></label>
+      <label>몸무게 (kg)<input type="number" name="w" step="0.1" min="1" max="200" inputmode="decimal" value="${m.w ?? ''}"></label>
+      <div class="actions">${m.id ? '<button type="button" class="danger" id="del">삭제</button>' : ''}<span></span>
+      <button type="button" class="ghost" data-close>취소</button><button>저장</button></div>`,
+      v => {
+        if (!v.h && !v.w) return alert('키나 몸무게 중 하나는 입력해 주세요.');
+        run(async () => { await store.saveMeasure(c.id, { id: m.id, date: v.date, h: v.h ? Number(v.h) : null, w: v.w ? Number(v.w) : null }); dlg.close(); });
+      });
+    const del = f.querySelector('#del');
+    if (del) del.onclick = () => confirm('이 기록을 삭제할까요?') && run(async () => { await store.deleteMeasure(c.id, m.id); dlg.close(); });
+  }
+
+  function summary(c, k) {
+    const { key, label, unit } = KIND[k];
+    const list = c.measurements.filter(m => m[key] != null);
+    if (!list.length) return `<section class="card muted">${label} 기록이 아직 없어요.</section>`;
+    const m = list.at(-1), prev = list.at(-2), age = ageMonths(c.birth, m.date), x = Number(m[key]);
+    const p = percentile(k, c.sex, age, x);
+    let compare = '<p class="muted">성장도표 범위(만 18세까지)를 벗어나 또래 비교를 할 수 없어요.</p>';
+    if (p != null) {
+      const diff = x - valueAt(k, c.sex, age, 0);
+      const rank = Math.min(100, Math.max(1, Math.round(p)));
+      const word = k === 'height' ? ['작은 편', '또래 평균 수준', '큰 편'] : ['가벼운 편', '또래 평균 수준', '무거운 편'];
+      compare = `<p class="verdict">${word[p < 25 ? 0 : p <= 75 ? 1 : 2]}</p>
+        <p>또래 100명을 ${k === 'height' ? '작은' : '가벼운'} 순서로 세우면 <b>${rank}번째</b>쯤</p>
+        <p class="muted">같은 성별·개월 수의 중간값보다 ${diff >= 0 ? '+' : '−'}${Math.abs(diff).toFixed(1)}${unit}</p>`;
+    }
+    const stale = ageMonths(m.date, today());
+    return `<section class="card">
+      <div class="big">${x.toFixed(1)}<small>${unit}</small></div>
+      <p class="muted">${m.date} · ${ageText(age)}${prev ? ` · 지난번보다 ${x - prev[key] >= 0 ? '+' : '−'}${Math.abs(x - prev[key]).toFixed(1)}${unit}` : ''}</p>
+      ${compare}${stale >= 6 ? `<p class="muted">마지막으로 잰 지 ${stale}개월 지났어요.</p>` : ''}</section>`;
+  }
+
+  // 차트: x축은 나이, 기록이 있는 구간에 맞춰 자동 조절. 아이를 여러 명 넘기면 겹쳐 그림
+  function chart(list, k) {
+    const { key, label, unit } = KIND[k];
+    const kids = list.map((c, i) => ({ c, i, now: ageMonths(c.birth, today()),
+      pts: c.measurements.filter(m => m[key] != null).map(m => ({ a: ageMonths(c.birth, m.date), v: Number(m[key]), date: m.date })) }));
+    const all = kids.flatMap(x => x.pts);
+    const ages = all.length ? all.map(p => p.a) : kids.map(x => x.now);
+    const min = Math.min(...ages), max = Math.max(...ages), pad = Math.max(2, Math.round((max - min) * 0.08));
+    let lo = min - pad, hi = max + pad;
+    if (hi - lo < 12) { const mid = Math.round((lo + hi) / 2); lo = mid - 6; hi = mid + 6; }
+    if (lo < 0) { hi -= lo; lo = 0; }
+    if (hi > 227) { lo = Math.max(0, lo - (hi - 227)); hi = 227; }
+    // 겹쳐 보는 아이가 모두 36개월 미만이면 개월, 아니면 나이(세)
+    const inMonths = kids.every(x => x.now < 36);
+    const steps = inMonths ? [1, 2, 3, 6, 12] : [3, 6, 12, 24, 36];
+    const every = steps.find(s => (hi - lo) / s <= 7) || steps.at(-1);
+    const tick = a => inMonths ? `${a}개월` : a % 12 ? `${Math.floor(a / 12)}세${a % 12}` : `${a / 12}세`;
+
+    const months = []; for (let a = lo; a <= hi; a++) months.push(a);
+    const sexes = [...new Set(kids.map(x => x.c.sex))];
+    const banded = sexes.length === 1; // 성별이 다르면 범위 대신 성별별 중간값 선만
+    const line = (sex, z) => months.map(a => [a, valueAt(k, sex, a, z)]);
+    const Z3 = 1.880794, Z15 = 1.036433, s0 = sexes[0];
+    const refs = banded ? [line(s0, -Z3), line(s0, Z3), line(s0, 0)] : sexes.map(s => line(s, 0));
+    const ys = refs.flat().map(d => d[1]).concat(all.map(p => p.v));
+    const yMin = Math.min(...ys), yMax = Math.max(...ys);
+    const step = [1, 2, 5, 10, 20].find(s => (yMax - yMin) / s <= 6) || 20;
+    const y0 = Math.floor(yMin / step) * step, y1 = Math.ceil(yMax / step) * step;
+    const W = 360, H = 280, L = 34, R = 30, T = 16, B = 28;
+    const X = a => L + (a - lo) / (hi - lo) * (W - L - R), Y = v => T + (y1 - v) / (y1 - y0) * (H - T - B);
+    const path = d => d.map(([a, v], i) => `${i ? 'L' : 'M'}${X(a).toFixed(1)} ${Y(v).toFixed(1)}`).join('');
+    const band = (a, b) => path(a) + path([...b].reverse()).replace('M', 'L') + 'Z';
+    let grid = '';
+    for (let v = y0; v <= y1; v += step) grid += `<line class="grid" x1="${L}" x2="${W - R}" y1="${Y(v)}" y2="${Y(v)}"/><text x="${L - 5}" y="${Y(v) + 4}" text-anchor="end">${v}</text>`;
+    for (let a = Math.ceil(lo / every) * every; a <= hi; a += every)
+      grid += `<text x="${X(a)}" y="${H - 9}" text-anchor="middle">${tick(a)}</text>`;
+
+    let back;
+    if (banded) {
+      const [p3, p97, p50] = refs;
+      back = `<path class="band2" d="${band(p3, p97)}"/><path class="band1" d="${band(line(s0, -Z15), line(s0, Z15))}"/><path class="median" d="${path(p50)}"/>`
+        + [[p97, '97'], [p50, '50'], [p3, '3']].map(([d, t]) => `<text x="${W - R + 4}" y="${Y(d.at(-1)[1]) + 4}">${t}%</text>`).join('');
+    } else back = sexes.map((s, i) => `<path class="median c${kids.find(x => x.c.sex === s).i % 4} dash" d="${path(refs[i])}"/>`).join('');
+
+    const series = kids.map(({ c, i, pts }) => `<g class="c${i % 4}">
+      ${pts.length > 1 ? `<path class="child" d="${path(pts.map(p => [p.a, p.v]))}"/>` : ''}
+      ${pts.map(p => `<circle class="pt" cx="${X(p.a)}" cy="${Y(p.v)}" r="4.5"/><circle class="hit" cx="${X(p.a)}" cy="${Y(p.v)}" r="13" tabindex="0" data-tip="${kids.length > 1 ? esc(c.name) + ' · ' : ''}${p.date} · ${ageText(p.a)} · ${p.v.toFixed(1)}${unit}"/>`).join('')}</g>`).join('');
+
+    const legend = kids.map(x => `<span><i class="dot c${x.i % 4}"></i>${esc(x.c.name)}</span>`).join('') + (banded
+      ? '<span><i class="med"></i>또래 중간</span><span><i class="b1"></i>15~85%</span><span><i class="b2"></i>3~97%</span>'
+      : sexes.map(s => `<span><i class="med dash c${kids.find(x => x.c.sex === s).i % 4}"></i>${s == 1 ? '남아' : '여아'} 또래 중간</span>`).join(''));
+    const who = banded ? (s0 == 1 ? '남아' : '여아') : '같은 나이끼리 비교';
+    return `<section class="card">
+      <h2>${label} 성장 그래프 <small>(${unit}, ${who})</small></h2>
+      <div class="legend">${legend}</div>
+      <div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${kids.map(x => esc(x.c.name)).join(', ')} ${label} 성장 그래프">
+        ${grid}${back}${series}
+      </svg></div><p class="tip muted" aria-live="polite">점을 누르면 그날 기록이 보여요.</p></section>`;
+  }
+
+  // 함께 보기: 아이마다 가장 최근 기록 한 줄
+  function latest(k) {
+    const { key, label, unit } = KIND[k];
+    const rows = children.map((c, i) => {
+      const m = c.measurements.filter(m => m[key] != null).at(-1);
+      if (!m) return `<tr><td><i class="swatch c${i % 4}"></i>${esc(c.name)}</td><td>–</td><td>–</td></tr>`;
+      const a = ageMonths(c.birth, m.date), p = percentile(k, c.sex, a, Number(m[key]));
+      return `<tr><td><i class="swatch c${i % 4}"></i>${esc(c.name)}<small>${ageText(a)}</small></td><td>${Number(m[key]).toFixed(1)}${unit}</td>
+        <td>${p == null ? '–' : Math.min(100, Math.max(1, Math.round(p))) + '번째'}</td></tr>`;
+    }).join('');
+    return `<section class="card"><table><thead><tr><th>아이</th><th>최근 ${label}</th><th>또래 100명 중</th></tr></thead><tbody>${rows}</tbody></table></section>`;
+  }
+
+  function history(c) {
+    const rows = [...c.measurements].reverse().map(m => {
+      const a = ageMonths(c.birth, m.date);
+      const cell = (k, v) => { if (v == null) return '<td>–</td>'; const p = percentile(k, c.sex, a, Number(v));
+        return `<td>${Number(v).toFixed(1)}${p == null ? '' : `<small>${Math.min(100, Math.max(1, Math.round(p)))}번째</small>`}</td>`; };
+      return `<tr tabindex="0" data-id="${m.id}"><td>${m.date}<small>${ageText(a)}</small></td>${cell('height', m.h)}${cell('weight', m.w)}</tr>`;
+    }).join('');
+    return rows ? `<section class="card"><h2>기록 <small>(누르면 수정)</small></h2>
+      <table><thead><tr><th>날짜</th><th>키 cm</th><th>몸무게 kg</th></tr></thead><tbody>${rows}</tbody></table></section>` : '';
+  }
+
+  function render() {
+    if (!children.length) {
+      app.innerHTML = `<section class="card center"><p>먼저 아이를 등록해 주세요.</p><button id="addChild">아이 추가</button></section>`;
+      $('#addChild').onclick = () => childForm();
+      return;
+    }
+    const both = childId === 'all' && children.length > 1;
+    const c = children.find(x => x.id === childId) || children[0];
+    childId = both ? 'all' : c.id; localStorage.setItem('childId', childId);
+    const chip = (id, text) => `<button class="chip${id === childId ? ' on' : ''}" data-child="${id}">${text}</button>`;
+    app.innerHTML = `<nav class="chips">${children.map(x => chip(x.id, esc(x.name))).join('')}${children.length > 1 ? chip('all', '함께 보기') : ''}<button class="chip" id="addChild">＋</button></nav>
+      ${both ? '' : `<p class="muted row"><span>지금 ${ageText(ageMonths(c.birth, today()))}</span><button class="link" id="editChild">정보 수정</button></p>`}
+      <nav class="tabs">${Object.entries(KIND).map(([k, v]) => `<button class="${k === kind ? 'on' : ''}" data-kind="${k}">${v.label}</button>`).join('')}</nav>
+      ${both ? latest(kind) + chart(children, kind) : summary(c, kind) + chart([c], kind) + history(c)}
+      <p class="muted foot">비교 기준: 질병관리청 2017 소아청소년 성장도표. 참고용이며, 성장이 걱정되면 소아청소년과에서 상담하세요.</p>
+      ${both ? '' : '<button class="fab" id="add">＋ 기록 추가</button>'}`;
+    app.querySelectorAll('[data-child]').forEach(b => b.onclick = () => { childId = b.dataset.child; render(); });
+    app.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { kind = b.dataset.kind; render(); });
+    $('#addChild').onclick = () => childForm();
+    if (!both) { $('#editChild').onclick = () => childForm(c); $('#add').onclick = () => measureForm(c); }
+    app.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => measureForm(c, c.measurements.find(m => m.id === tr.dataset.id)));
+    app.querySelectorAll('.hit').forEach(h => h.onclick = h.onfocus = h.onmouseenter = () => app.querySelector('.tip').textContent = h.dataset.tip);
+  }
+
+  async function refresh() {
+    children = await store.load();
+    children.forEach(c => c.measurements.sort((a, b) => a.date.localeCompare(b.date)));
+    render();
+  }
+
+  // 로그인 → 가족 연결 → 메인
+  const invite = () => localStorage.getItem('invite');
+  const clearInvite = () => localStorage.removeItem('invite');
+  const inKakao = /KAKAOTALK/i.test(navigator.userAgent);
+
+  function authScreen() {
+    app.innerHTML = `<section class="card center"><h2>${invite() ? '가족 초대를 받았어요' : '우리 아이 성장 기록'}</h2>
+      <p class="muted">${invite() ? '로그인하면 가족의 기록을 함께 볼 수 있어요.' : '로그인하고 가족을 초대해 함께 기록하세요.'}</p>
+      ${inKakao ? '<p><button id="ext" class="ghost">Chrome에서 열기 (앱 설치용)</button></p>' : ''}
+      <button id="kakao" class="kakao">카카오로 시작하기</button>
+      <p class="muted">시작하면 <a href="privacy.html">개인정보 처리방침</a>에 동의하고, 아이의 보호자임을 확인하는 것으로 봅니다.</p></section>`;
+    $('#kakao').onclick = () => store.signInKakao().catch(fail);
+    if (inKakao) $('#ext').onclick = () => location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.origin + location.pathname + (invite() ? '?invite=' + invite() : ''));
+  }
+
+  function familyScreen() {
+    app.innerHTML = `<section class="card"><h2>가족 연결</h2>
+      <p>${invite() ? '초대받은 가족에 참여할까요?' : '처음이면 가족을 만들고, 초대를 받았다면 초대코드를 입력하세요.'}</p>
+      <form id="join"><label>초대코드<input name="code" required autocapitalize="off" autocomplete="off" value="${esc(invite() || '')}"></label><button${invite() ? '' : ' class="ghost"'}>참여하기</button></form>
+      <button id="create"${invite() ? ' class="ghost"' : ''}>새 가족 만들기</button>
+      <p><button class="link" id="out">로그아웃</button></p></section>`;
+    $('#create').onclick = async () => { try { await store.createFamily(); clearInvite(); await start(); } catch (e) { fail(e); } };
+    $('#join').onsubmit = async e => {
+      e.preventDefault();
+      try { await store.joinFamily(new FormData(e.target).get('code').trim().toLowerCase()); clearInvite(); await start(); } catch (err) { fail(err); }
+    };
+    $('#out').onclick = async () => { await store.signOut(); clearInvite(); await start(); };
+  }
+
+  async function share(code) {
+    const url = `${location.origin}${location.pathname}?invite=${code}`;
+    try {
+      if (navigator.share) await navigator.share({ title: '키눈금 가족 초대', text: '우리 아이 성장 기록을 함께 봐요.', url });
+      else { await navigator.clipboard.writeText(url); alert('초대 링크를 복사했어요. 카카오톡에 붙여넣어 보내세요.'); }
+    } catch (e) { if (e.name !== 'AbortError') fail(e); }
+  }
+
+  async function settings() {
+    if (!store) return;
+    const fam = store.cloud && await store.session() ? await store.family() : null;
+    const f = modal(`<h2>설정</h2>
+      ${fam ? `<button type="button" class="kakao" id="share">카카오톡으로 가족 초대</button>
+        <p>초대코드<br><b class="code">${esc(fam.code)}</b></p><p class="muted">이 링크나 코드를 받은 사람은 아이 기록을 보고 고칠 수 있어요. 가족에게만 보내세요.</p>
+        <button type="button" class="ghost" id="newcode">초대코드 새로 만들기</button>` : ''}
+      ${store.cloud ? '' : '<p class="muted">지금은 이 폰에만 저장돼요. 앱 데이터를 지우면 기록도 사라지니 가끔 백업하세요.</p>'}
+      <button type="button" class="ghost" id="backup">백업 파일 저장</button>
+      <label>백업 불러오기 (기존 기록에 추가)<input type="file" id="restore" accept=".json"></label>
+      ${store.cloud ? `<hr><button type="button" class="ghost" id="out">로그아웃</button>
+        ${fam ? '<button type="button" class="danger" id="leave">가족 나가기</button>' : ''}
+        <button type="button" class="danger" id="bye">탈퇴</button>` : ''}
+      <p><a href="privacy.html">개인정보 처리방침</a></p>
+      <div class="actions"><span></span><button type="button" data-close>닫기</button></div>`);
+    const on = (id, fn) => { const b = f.querySelector(id); if (b) b.onclick = () => fn().catch(fail); };
+    const LAST = '가족에 남은 사람이 없으면 아이 기록이 모두 삭제되고 되돌릴 수 없어요.';
+    on('#share', () => share(fam.code));
+    on('#newcode', async () => { if (!confirm('지금까지 보낸 초대 링크와 코드는 못 쓰게 돼요. 새로 만들까요?')) return; await store.newCode(); dlg.close(); await settings(); });
+    on('#leave', async () => { if (!confirm('가족에서 나갈까요? ' + LAST)) return; await store.leaveFamily(); dlg.close(); await start(); });
+    on('#bye', async () => { if (!confirm('탈퇴할까요? ' + LAST)) return; await store.deleteAccount(); dlg.close(); await start(); });
+    const out = f.querySelector('#out');
+    if (out) out.onclick = async () => { await store.signOut(); dlg.close(); start(); };
+    f.querySelector('#backup').onclick = () => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(new Blob([JSON.stringify({ children })], { type: 'application/json' }));
+      a.download = `키눈금_백업_${today()}.json`; a.click();
+    };
+    f.querySelector('#restore').onchange = e => run(async () => {
+      const data = JSON.parse(await e.target.files[0].text());
+      for (const c of data.children) {
+        const find = async () => (await store.load()).find(x => x.name === c.name && x.birth === c.birth);
+        let t = await find();
+        if (!t) { await store.saveChild({ name: c.name, sex: c.sex, birth: c.birth }); t = await find(); }
+        for (const m of c.measurements)
+          if (!t.measurements.some(x => x.date === m.date)) await store.saveMeasure(t.id, { date: m.date, h: m.h, w: m.w });
+      }
+      dlg.close();
+    });
+  }
+
+  async function start() {
+    if (store.cloud) {
+      if (!await store.session()) return authScreen();
+      const fam = await store.family();
+      if (!fam) return familyScreen();
+      if (invite()) {
+        if (invite() !== fam.code) alert('이미 다른 가족에 연결돼 있어요. 초대받은 가족에 들어가려면 설정에서 "가족 나가기"를 한 뒤 링크를 다시 눌러 주세요.');
+        clearInvite();
+      }
+    }
+    await refresh();
+  }
+
+  const code = new URLSearchParams(location.search).get('invite');
+  if (code && /^[0-9a-f]{12}$/.test(code)) localStorage.setItem('invite', code);
+
+  $('#settingsBtn').onclick = () => settings().catch(fail);
+  // 배우자가 입력한 기록: 앱으로 돌아올 때 새로 읽기
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && store?.cloud && !dlg.open) start().catch(fail); });
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');
+  try { store = await window.createStore(); await start(); } catch (e) { app.innerHTML = `<section class="card">${esc(e.message || e)}</section>`; }
+})();

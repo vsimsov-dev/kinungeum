@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" fill="#ffd966"/>
+  <!-- 키 재는 자 -->
+  <rect x="92" y="96" width="56" height="320" rx="16" fill="#fff"/>
+  <g stroke="#e8a317" stroke-width="10" stroke-linecap="round">
+    <path d="M122 136h24M132 176h14M122 216h24M132 256h14M122 296h24M132 336h14M122 376h24"/>
+  </g>
+  <!-- 큰 아이 -->
+  <rect x="176" y="250" width="112" height="166" rx="54" fill="#2a78d6"/>
+  <circle cx="232" cy="190" r="66" fill="#ffe0c2"/>
+  <path d="M166 188c0-42 28-70 66-70s66 28 66 70c-24-4-42-18-52-34-18 20-46 32-80 34z" fill="#5a3a28"/>
+  <g fill="#3a2418"><circle cx="210" cy="198" r="8"/><circle cx="256" cy="198" r="8"/></g>
+  <path d="M216 222q17 16 34 0" fill="none" stroke="#3a2418" stroke-width="8" stroke-linecap="round"/>
+  <!-- 작은 아이 -->
+  <rect x="308" y="320" width="98" height="96" rx="42" fill="#f2665a"/>
+  <circle cx="357" cy="270" r="56" fill="#ffe0c2"/>
+  <circle cx="357" cy="204" r="20" fill="#5a3a28"/>
+  <path d="M301 268c0-36 24-58 56-58s56 22 56 58c-30-2-58-14-70-32-8 16-22 28-42 32z" fill="#5a3a28"/>
+  <g fill="#3a2418"><circle cx="338" cy="278" r="7"/><circle cx="378" cy="278" r="7"/></g>
+  <path d="M344 298q14 13 28 0" fill="none" stroke="#3a2418" stroke-width="7" stroke-linecap="round"/>
+</svg>
