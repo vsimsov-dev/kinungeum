@@ -49,3 +49,5 @@ a{color:var(--accent)}hr{border:0;border-top:1px solid var(--line);margin:14px 0
 .stack .or{display:flex;align-items:center;gap:10px;margin:16px 0;color:var(--muted);font-size:13px}
 .stack .or::before,.stack .or::after{content:"";flex:1;border-top:1px solid var(--line)}
 .stack .out{text-align:center;margin-top:14px}
+dialog h3{font-size:14px;margin:0 0 8px}
+dialog form>button.ghost{display:block;width:100%;margin-top:8px}

@@ -47,6 +47,7 @@
       },
       async saveChild({ id, name, sex, birth }) {
         const row = { name, sex, birth };
+        if (!id && !await this.family()) await this.createFamily();
         ok(id ? await sb.from('children').update(row).eq('id', id) : await sb.from('children').insert(row));
       },
       async deleteChild(id) { ok(await sb.from('children').delete().eq('id', id)); },

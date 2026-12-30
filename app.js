@@ -157,7 +157,8 @@
 
   function render() {
     if (!children.length) {
-      app.innerHTML = `<section class="card center"><p>먼저 아이를 등록해 주세요.</p><button id="addChild">아이 추가</button></section>`;
+      app.innerHTML = `<section class="card center"><p>아이를 등록하면 성장 그래프가 보여요.</p><button id="addChild">아이 추가</button>
+        ${store.cloud ? '<p class="muted">가족 초대를 받았다면 아이를 추가하지 말고, 설정에서 초대코드를 입력하세요.</p>' : ''}</section>`;
       $('#addChild').onclick = () => childForm();
       return;
     }
@@ -168,7 +169,7 @@
     app.innerHTML = `<nav class="chips">${children.map(x => chip(x.id, esc(x.name))).join('')}${children.length > 1 ? chip('all', '함께 보기') : ''}<button class="chip" id="addChild">＋</button></nav>
       ${both ? '' : `<p class="muted row"><span>지금 ${ageText(ageMonths(c.birth, today()))}</span><button class="link" id="editChild">정보 수정</button></p>`}
       <nav class="tabs">${Object.entries(KIND).map(([k, v]) => `<button class="${k === kind ? 'on' : ''}" data-kind="${k}">${v.label}</button>`).join('')}</nav>
-      ${both ? latest(kind) + chart(children, kind) : summary(c, kind) + chart([c], kind) + history(c)}
+      ${both ? chart(children, kind) + latest(kind) : chart([c], kind) + summary(c, kind) + history(c)}
       <p class="muted foot">비교 기준: 질병관리청 2017 소아청소년 성장도표. 참고용이며, 성장이 걱정되면 소아청소년과에서 상담하세요.</p>
       ${both ? '' : '<button class="fab" id="add">＋ 기록 추가</button>'}`;
     app.querySelectorAll('[data-child]').forEach(b => b.onclick = () => { childId = b.dataset.child; render(); });
@@ -200,19 +201,19 @@
     if (inKakao) $('#ext').onclick = () => location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.origin + location.pathname + (invite() ? '?invite=' + invite() : ''));
   }
 
-  function familyScreen() {
-    app.innerHTML = `<section class="card stack"><h2>가족 연결</h2>
-      <p>${invite() ? '초대받은 가족에 참여할까요?' : '처음이면 가족을 만들고, 초대를 받았다면 초대코드를 입력하세요.'}</p>
-      <form id="join"><label>초대코드<input name="code" required autocapitalize="off" autocomplete="off" value="${esc(invite() || '')}"></label><button${invite() ? '' : ' class="ghost"'}>참여하기</button></form>
-      <div class="or">또는</div>
-      <button id="create"${invite() ? ' class="ghost"' : ''}>새 가족 만들기</button>
-      <p class="out"><button class="link" id="out">로그아웃</button></p></section>`;
-    $('#create').onclick = async () => { try { await store.createFamily(); clearInvite(); await start(); } catch (e) { fail(e); } };
-    $('#join').onsubmit = async e => {
-      e.preventDefault();
-      try { await store.joinFamily(new FormData(e.target).get('code').trim().toLowerCase()); clearInvite(); await start(); } catch (err) { fail(err); }
-    };
-    $('#out').onclick = async () => { await store.signOut(); clearInvite(); await start(); };
+  // 초대코드로 참여. 아이 기록이 없는 내 가족은 정리하고 옮겨 간다
+  async function joinWith(code) {
+    const fam = await store.family();
+    if (fam) {
+      if (fam.code === code) return true;
+      if ((await store.load()).length) {
+        alert('이미 아이 기록이 있는 가족에 연결돼 있어요. 다른 가족에 참여하려면 설정에서 "가족 나가기"를 먼저 해 주세요.');
+        return false;
+      }
+      await store.leaveFamily();
+    }
+    await store.joinFamily(code);
+    return true;
   }
 
   async function share(code) {
@@ -226,10 +227,14 @@
   async function settings() {
     if (!store) return;
     const fam = store.cloud && await store.session() ? await store.family() : null;
+    const signedIn = store.cloud && !!await store.session();
     const f = modal(`<h2>설정</h2>
-      ${fam ? `<button type="button" class="kakao" id="share">카카오톡으로 가족 초대</button>
-        <p>초대코드<br><b class="code">${esc(fam.code)}</b></p><p class="muted">이 링크나 코드를 받은 사람은 아이 기록을 보고 고칠 수 있어요. 가족에게만 보내세요.</p>
+      ${signedIn ? `<h3>가족 연결</h3><button type="button" class="kakao" id="share">카카오톡으로 가족 초대</button>
+        <p class="muted">초대를 받은 사람은 아이 기록을 보고 고칠 수 있어요. 가족에게만 보내세요.</p>` : ''}
+      ${fam ? `<p>내 초대코드<br><b class="code">${esc(fam.code)}</b></p>
         <button type="button" class="ghost" id="newcode">초대코드 새로 만들기</button>` : ''}
+      ${signedIn && !children.length ? `<label>받은 초대코드<input id="code" autocapitalize="off" autocomplete="off"></label>
+        <button type="button" class="ghost" id="joinBtn">초대코드로 참여하기</button>` : ''}
       ${store.cloud ? '' : '<p class="muted">지금은 이 폰에만 저장돼요. 앱 데이터를 지우면 기록도 사라지니 가끔 백업하세요.</p>'}
       <button type="button" class="ghost" id="backup">백업 파일 저장</button>
       <label>백업 불러오기 (기존 기록에 추가)<input type="file" id="restore" accept=".json"></label>
@@ -240,7 +245,15 @@
       <div class="actions"><span></span><button type="button" data-close>닫기</button></div>`);
     const on = (id, fn) => { const b = f.querySelector(id); if (b) b.onclick = () => fn().catch(fail); };
     const LAST = '가족에 남은 사람이 없으면 아이 기록이 모두 삭제되고 되돌릴 수 없어요.';
-    on('#share', () => share(fam.code));
+    on('#share', async () => {
+      if (!await store.family()) await store.createFamily();
+      await share((await store.family()).code);
+    });
+    on('#joinBtn', async () => {
+      const code = f.querySelector('#code').value.trim().toLowerCase();
+      if (!code) return alert('초대코드를 입력해 주세요.');
+      if (await joinWith(code)) { dlg.close(); await start(); }
+    });
     on('#newcode', async () => { if (!confirm('지금까지 보낸 초대 링크와 코드는 못 쓰게 돼요. 새로 만들까요?')) return; await store.newCode(); dlg.close(); await settings(); });
     on('#leave', async () => { if (!confirm('가족에서 나갈까요? ' + LAST)) return; await store.leaveFamily(); dlg.close(); await start(); });
     on('#bye', async () => { if (!confirm('탈퇴할까요? ' + LAST)) return; await store.deleteAccount(); dlg.close(); await start(); });
@@ -267,11 +280,10 @@
   async function start() {
     if (store.cloud) {
       if (!await store.session()) return authScreen();
-      const fam = await store.family();
-      if (!fam) return familyScreen();
-      if (invite()) {
-        if (invite() !== fam.code) alert('이미 다른 가족에 연결돼 있어요. 초대받은 가족에 들어가려면 설정에서 "가족 나가기"를 한 뒤 링크를 다시 눌러 주세요.');
+      const code = invite();
+      if (code) {
         clearInvite();
+        if (confirm('가족 초대를 받았어요. 초대한 가족의 아이 기록을 함께 볼까요?')) await joinWith(code).catch(fail);
       }
     }
     await refresh();
