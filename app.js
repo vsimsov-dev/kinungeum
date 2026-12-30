@@ -385,7 +385,7 @@
   function authScreen() {
     app.innerHTML = `<section class="card center"><h2>${invite() ? '가족 초대를 받았어요' : '우리 아이 성장 기록'}</h2>
       <p class="muted">${invite() ? '로그인하면 가족의 기록을 함께 볼 수 있어요.' : '로그인하고 가족을 초대해 함께 기록하세요.'}</p>
-      ${inKakao ? '<p><button id="ext" class="ghost">Chrome에서 열기 (앱 설치용)</button></p>' : ''}
+      ${inKakao ? '<p><button id="ext" class="ghost">Chrome에서 열기</button></p>' : ''}
       <button id="kakao" class="kakao">카카오로 시작하기</button>
       <p><button id="demo" class="ghost">로그인 없이 둘러보기</button></p>
       <p class="muted">시작하면 <a href="privacy.html">개인정보 처리방침</a>에 동의하고, 아이의 보호자임을 확인하는 것으로 봅니다.</p></section>`;
@@ -556,6 +556,15 @@
 
   const code = new URLSearchParams(location.search).get('invite');
   if (code && /^[0-9a-f]{12}$/.test(code)) localStorage.setItem('invite', code);
+
+  // 카카오톡 안에서 연 링크는 앱으로 넘어가지 않아, 설치된 앱을 여는 버튼을 보여준다 (안드로이드)
+  if (inKakao && /Android/i.test(navigator.userAgent)) {
+    app.insertAdjacentHTML('beforebegin', '<section id="openApp" class="card center"><button type="button">키눈금 앱에서 열기</button><p class="muted">앱이 없으면 이 화면에서 그대로 쓰면 돼요.</p></section>');
+    $('#openApp button').onclick = () => {
+      const page = location.host + location.pathname + (invite() || code ? '?invite=' + (invite() || code) : '');
+      location.href = `intent://${page}#Intent;scheme=https;package=io.github.vsimsov_dev.kinungeum;S.browser_fallback_url=${encodeURIComponent('https://' + page)};end`;
+    };
+  }
 
   $('#settingsBtn').onclick = openSettings;
   // 배우자가 입력한 기록: 앱으로 돌아올 때 새로 읽기
