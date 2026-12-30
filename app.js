@@ -220,28 +220,49 @@
     return true;
   }
 
-  // 휴대폰은 공유 창(카카오톡 선택), 컴퓨터나 공유가 안 될 때는 링크 복사
-  let sharing = false;
-  async function share(code) {
-    if (sharing) return;
-    sharing = true;
-    const url = `${location.origin}${location.pathname}?invite=${code}`;
-    try {
-      if (navigator.share && /Android|iPhone|iPad/i.test(navigator.userAgent)) {
-        try { await navigator.share({ title: '키눈금 가족 초대', text: '우리 아이 성장 기록을 함께 봐요.', url }); return; }
-        catch (e) { if (e.name === 'AbortError') return; }
-      }
-      try { await navigator.clipboard.writeText(url); alert('초대 링크를 복사했어요. 카카오톡에 붙여넣어 보내세요.'); }
-      catch { prompt('아래 링크를 복사해서 카카오톡으로 보내세요.', url); }
-    } finally { sharing = false; }
+  // 카카오 SDK: 카카오톡 친구·채팅방 선택 창을 띄우는 데 사용
+  let kakaoLoading;
+  function loadKakao() {
+    return kakaoLoading ||= new Promise(res => {
+      const key = window.CONFIG.KAKAO_JS_KEY;
+      if (!key) return res(false);
+      const el = document.createElement('script');
+      el.src = 'https://t1.kakaocdn.net/kakao_js_sdk/2.8.5/kakao.min.js';
+      el.integrity = 'sha384-v6JKY3z4FUkWq21oZDHZe74YvuPk/WUrVLrDHTBojHXClOSa3iXy7sCXPY1jkFbj';
+      el.crossOrigin = 'anonymous';
+      el.onload = () => { if (!window.Kakao.isInitialized()) window.Kakao.init(key); res(true); };
+      el.onerror = () => { kakaoLoading = null; el.remove(); res(false); };
+      document.head.append(el);
+    });
   }
+  const inviteUrl = code => `${location.origin}${location.pathname}?invite=${code}`;
+
+  async function copyInvite(code) {
+    const url = inviteUrl(code);
+    try { await navigator.clipboard.writeText(url); alert('초대 링크를 복사했어요. 카카오톡에 붙여넣어 보내세요.'); }
+    catch { prompt('아래 링크를 복사해서 보내세요.', url); }
+  }
+
+  // 클릭 직후 바로 호출해야 선택 창이 팝업 차단에 걸리지 않는다
+  function share(code) {
+    const url = inviteUrl(code), link = { mobileWebUrl: url, webUrl: url };
+    if (!window.Kakao?.isInitialized()) return copyInvite(code);
+    try {
+      window.Kakao.Share.sendDefault({ objectType: 'text', text: '키눈금 가족 초대\n우리 아이 성장 기록을 함께 봐요.', link, buttonTitle: '초대 받기' });
+    } catch (e) { return copyInvite(code); }
+  }
+
 
   async function settings() {
     if (!store) return;
-    const fam = store.cloud && await store.session() ? await store.family() : null;
     const signedIn = store.cloud && !!await store.session();
+    let fam = signedIn ? await store.family() : null;
+    // 초대 버튼을 누르자마자 보낼 수 있게 가족과 SDK를 미리 준비
+    if (signedIn && !fam) { await store.createFamily(); fam = await store.family(); }
+    if (signedIn) await loadKakao();
     const f = modal(`<h2>설정</h2>
       ${signedIn ? `<h3>가족 연결</h3><button type="button" class="kakao" id="share">카카오톡으로 가족 초대</button>
+        <button type="button" class="ghost" id="copy">초대 링크 복사</button>
         <p class="muted">초대를 받은 사람은 아이 기록을 보고 고칠 수 있어요. 가족에게만 보내세요.</p>` : ''}
       ${fam ? `<p>내 초대코드<br><b class="code">${esc(fam.code)}</b></p>
         <button type="button" class="ghost" id="newcode">초대코드 새로 만들기</button>` : ''}
@@ -256,10 +277,9 @@
       <div class="actions"><span></span><button type="button" data-close>닫기</button></div>`);
     const on = (id, fn) => { const b = f.querySelector(id); if (b) b.onclick = () => fn().catch(fail); };
     const LAST = '가족에 남은 사람이 없으면 아이 기록이 모두 삭제되고 되돌릴 수 없어요.';
-    on('#share', async () => {
-      if (!await store.family()) await store.createFamily();
-      await share((await store.family()).code);
-    });
+    const invitation = (id, fn) => { const b = f.querySelector(id); if (b) b.onclick = () => fn(fam.code); };
+    invitation('#share', share);
+    invitation('#copy', copyInvite);
     on('#joinBtn', async () => {
       const code = f.querySelector('#code').value.trim().toLowerCase();
       if (!code) return alert('초대코드를 입력해 주세요.');
