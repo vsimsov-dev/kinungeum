@@ -308,9 +308,26 @@
     });
   }
 
+  // 오른쪽 위: 로그인하면 카카오 프로필 사진(없으면 이름 첫 글자), 누르면 설정
+  function header(session) {
+    const btn = $('#settingsBtn'), meta = session?.user?.user_metadata;
+    btn.classList.toggle('avatar', !!session);
+    if (!session) { btn.textContent = '설정'; btn.removeAttribute('aria-label'); return; }
+    const name = meta?.name || meta?.preferred_username || meta?.user_name || '';
+    const photo = (meta?.avatar_url || meta?.picture || '').replace(/^http:/, 'https:');
+    const initial = () => btn.textContent = [...name][0] || '나';
+    btn.setAttribute('aria-label', `${name} 카카오 로그인됨. 설정 열기`);
+    if (!photo) return initial();
+    const img = new Image();
+    img.alt = ''; img.referrerPolicy = 'no-referrer'; img.onerror = initial; img.src = photo;
+    btn.replaceChildren(img);
+  }
+
   async function start() {
     if (store.cloud) {
-      if (!await store.session()) return authScreen();
+      const session = await store.session();
+      header(session);
+      if (!session) return authScreen();
       const code = invite();
       if (code) {
         clearInvite();
