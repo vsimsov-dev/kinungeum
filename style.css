@@ -65,7 +65,7 @@ h1{display:flex;align-items:center;gap:8px}h1 img{border-radius:10px}
 :root{--shot:#c2255c}
 @media(prefers-color-scheme:dark){:root{--shot:#e64980}}
 svg path.child.shotline{stroke:var(--shot)}
-svg circle.pt.shotpt{fill:var(--shot);stroke:var(--s);stroke-width:2px}
+svg circle.pt.shotpt{fill:var(--shot);stroke:var(--shot);stroke-width:2px}
 .shotband{fill:var(--shot);opacity:.09}
 .legend .shotkey{background:var(--shot);border-radius:2px}
 p.shot{text-align:right;margin:4px 0 10px}
