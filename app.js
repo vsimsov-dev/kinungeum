@@ -173,7 +173,63 @@
       <div class="chart"><svg viewBox="0 0 ${W} ${H}" role="img" aria-label="${kids.map(x => esc(x.c.name)).join(', ')} ${label} 성장 그래프">
         ${grid}${back}${series}
       </svg></div><p class="tip muted" aria-live="polite">점을 누르면 그날 기록이 보여요.</p>
+      <button class="ghost" id="capture">📷 그래프 이미지 저장</button>
       ${switched ? '<p class="muted note">만 3세 미만 : WHO 기준<br>3세 이상 : 질병관리청 2017 성장도표</p>' : ''}</section>`;
+  }
+
+  // 그래프(제목·범례·그림)만 PNG로 저장. 화면의 스타일을 그대로 옮겨 그린다
+  async function saveChart() {
+    const card = app.querySelector('svg').closest('.card'), svg = card.querySelector('svg');
+    const style = el => getComputedStyle(el);
+    const copy = svg.cloneNode(true), from = svg.querySelectorAll('*');
+    copy.querySelectorAll('*').forEach((el, i) => {
+      const cs = style(from[i]);
+      for (const p of ['fill', 'stroke', 'stroke-width', 'stroke-dasharray', 'opacity', 'font-size', 'font-family', 'font-weight']) el.style.setProperty(p, cs.getPropertyValue(p));
+    });
+    copy.querySelectorAll('.hit').forEach(el => el.remove());
+    const [, , vw, vh] = svg.getAttribute('viewBox').split(' ').map(Number);
+    const W = vw + 24;
+    copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    copy.setAttribute('width', vw * 3); copy.setAttribute('height', vh * 3);
+    const img = new Image();
+    img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+    await img.decode();
+
+    const canvas = document.createElement('canvas'), ctx = canvas.getContext('2d');
+    const font = style(document.body).fontFamily;
+    // 범례 배치를 먼저 계산해 이미지 높이를 정한다
+    ctx.font = `12px ${font}`;
+    let x = 12, y = 44;
+    const items = [...card.querySelectorAll('.legend span')].map(span => {
+      const text = span.textContent, width = 18 + ctx.measureText(text).width;
+      if (x + width > W - 12 && x > 12) { x = 12; y += 18; }
+      const item = { text, x, y, mark: span.querySelector('i') };
+      x += width + 12;
+      return item;
+    });
+    const top = y + 14;
+    canvas.width = W * 3; canvas.height = (top + vh + 8) * 3;
+    ctx.scale(3, 3);
+    ctx.fillStyle = style(card).backgroundColor; ctx.fillRect(0, 0, W, top + vh + 8);
+    ctx.textBaseline = 'middle';
+    ctx.fillStyle = style(card).color; ctx.font = `700 15px ${font}`;
+    ctx.fillText(card.querySelector('h2').textContent, 12, 20);
+    for (const { text, x, y, mark } of items) {
+      const cs = style(mark);
+      if (mark.matches('.dash')) { ctx.strokeStyle = cs.borderTopColor; ctx.lineWidth = 2; ctx.setLineDash([4, 2]); ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 14, y); ctx.stroke(); ctx.setLineDash([]); }
+      else { ctx.fillStyle = cs.backgroundColor; ctx.beginPath();
+        if (mark.matches('.dot')) ctx.arc(x + 5, y, 5, 0, 7); else if (mark.matches('.med')) ctx.rect(x, y - 1, 14, 2); else ctx.rect(x, y - 5, 10, 10);
+        ctx.fill(); }
+      ctx.fillStyle = style(card.querySelector('.legend')).color; ctx.font = `12px ${font}`;
+      ctx.fillText(text, x + 18, y);
+    }
+    ctx.drawImage(img, 12, top, vw, vh);
+    const blob = await new Promise(res => canvas.toBlob(res, 'image/png'));
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(blob);
+    link.download = `키눈금_${KIND[kind].label}그래프_${today()}.png`;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 1000);
   }
 
   // 함께 보기: 아이마다 가장 최근 기록 한 줄
@@ -224,6 +280,7 @@
     if (!both) { $('#editChild').onclick = () => childForm(c); $('#add').onclick = () => measureForm(c);
       [['#shotStart'], ['#shotEdit'], ['#shotEnd', true]].forEach(([id, ending]) => { const b = $(id); if (b) b.onclick = () => shotForm(c, ending); }); }
     app.querySelectorAll('tr[data-id]').forEach(tr => tr.onclick = () => measureForm(c, c.measurements.find(m => m.id === tr.dataset.id)));
+    $('#capture').onclick = () => saveChart().catch(fail);
     const svg = app.querySelector('svg'), hits = [...app.querySelectorAll('.hit')];
     const show = h => app.querySelector('.tip').textContent = h.dataset.tip;
     hits.forEach(h => h.onfocus = () => show(h));
