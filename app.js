@@ -270,7 +270,7 @@
     const c = children.find(x => x.id === childId) || children[0];
     childId = both ? 'all' : c.id; localStorage.setItem('childId', childId);
     const chip = (id, text) => `<button class="chip${id === childId ? ' on' : ''}" data-child="${id}">${text}</button>`;
-    app.innerHTML = `<nav class="chips">${children.map(x => chip(x.id, esc(x.name))).join('')}${children.length > 1 ? chip('all', '함께 보기') : ''}<button class="chip" id="addChild">＋</button></nav>
+    app.innerHTML = `${store.demo ? '<p class="card muted">둘러보기 중이에요. 예시 데이터이며 저장되지 않아요.</p>' : ''}<nav class="chips">${children.map(x => chip(x.id, esc(x.name))).join('')}${children.length > 1 ? chip('all', '함께 보기') : ''}<button class="chip" id="addChild">＋</button></nav>
       ${both ? '' : `<p class="muted row"><span>지금 ${ageText(ageMonths(c.birth, today()))}</span><button class="link" id="editChild">정보 수정</button></p>`}
       <nav class="tabs">${Object.entries(KIND).map(([k, v]) => `<button class="${k === kind ? 'on' : ''}" data-kind="${k}">${v.label}</button>`).join('')}</nav>
       ${both ? chart(children, kind) + latest(kind) : chart([c], kind) + shotCard(c) + summary(c, kind) + history(c)}
@@ -311,8 +311,17 @@
       <p class="muted">${invite() ? '로그인하면 가족의 기록을 함께 볼 수 있어요.' : '로그인하고 가족을 초대해 함께 기록하세요.'}</p>
       ${inKakao ? '<p><button id="ext" class="ghost">Chrome에서 열기 (앱 설치용)</button></p>' : ''}
       <button id="kakao" class="kakao">카카오로 시작하기</button>
+      <p><button id="demo" class="ghost">로그인 없이 둘러보기</button></p>
       <p class="muted">시작하면 <a href="privacy.html">개인정보 처리방침</a>에 동의하고, 아이의 보호자임을 확인하는 것으로 봅니다.</p></section>`;
     $('#kakao').onclick = () => store.signInKakao().catch(fail);
+    $('#demo').onclick = () => {
+      const real = store;
+      store = window.demoStore(); childId = 'demo1';
+      const btn = $('#settingsBtn');
+      btn.textContent = '나가기';
+      btn.onclick = () => { store = real; btn.onclick = openSettings; start().catch(fail); };
+      refresh().catch(fail);
+    };
     if (inKakao) $('#ext').onclick = () => location.href = 'kakaotalk://web/openExternal?url=' + encodeURIComponent(location.origin + location.pathname + (invite() ? '?invite=' + invite() : ''));
   }
 
@@ -363,6 +372,8 @@
     } catch (e) { return copyInvite(code); }
   }
 
+
+  const openSettings = () => settings().catch(fail);
 
   async function settings() {
     if (!store) return;
@@ -451,7 +462,7 @@
   const code = new URLSearchParams(location.search).get('invite');
   if (code && /^[0-9a-f]{12}$/.test(code)) localStorage.setItem('invite', code);
 
-  $('#settingsBtn').onclick = () => settings().catch(fail);
+  $('#settingsBtn').onclick = openSettings;
   // 배우자가 입력한 기록: 앱으로 돌아올 때 새로 읽기
   document.addEventListener('visibilitychange', () => { if (!document.hidden && store?.cloud && !dlg.open) start().catch(fail); });
   if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js');

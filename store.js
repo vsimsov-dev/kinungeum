@@ -26,6 +26,18 @@
     },
   };
 
+  // 둘러보기: 가상의 아이 데이터. 메모리에만 두고 저장하지 않는다
+  window.demoStore = function () {
+    const day = months => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - months); return d.toISOString().slice(0, 10); };
+    const kid = (id, name, sex, age, list, extra) => ({ id, name, sex, birth: day(age), ...extra,
+      measurements: list.map(([ago, h, w], i) => ({ id: id + i, date: day(ago), h, w })) });
+    let data = { children: [
+      kid('demo1', '하늘', 1, 93, [[57, 99.5, 15.8], [45, 106, 17.3], [33, 111.5, 19], [21, 117, 21], [9, 122, 23], [1, 125, 24.5]], { gh_name: '생활습관', gh_start: day(12), gh_end: null }),
+      kid('demo2', '바다', 2, 66, [[42, 86, 12], [30, 95, 14], [18, 102, 16], [6, 108, 17.8], [1, 110.5, 18.5]]),
+    ] };
+    return { ...local, demo: true, read: () => JSON.parse(JSON.stringify(data)), write: d => { data = d; } };
+  };
+
   function cloud(sb) {
     const ok = ({ data, error }) => { if (error) throw error; return data; };
     return {
