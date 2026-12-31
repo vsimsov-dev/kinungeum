@@ -35,6 +35,24 @@
   }
   const order = { erupt: [rank(false, 'erupt'), rank(true, 'erupt')] };
 
+  // 위에서 내려다본 치관 모양. 좌표는 -1~1, 위(-y)가 입술·볼 쪽. 홈은 글자를 가리지 않게 가장자리에만
+  const SHAPE = {
+    incisor: ['M-.95,-.55C-.9,-1.05 .9,-1.05 .95,-.55C1,0 .7,.95 0,1C-.7,.95 -1,0 -.95,-.55Z', 'M-.68,-.6Q0,-.82 .68,-.6'],
+    canine: ['M0,-1.08C.35,-.86 .95,-.66 .99,-.12C1.03,.45 .6,1 0,1C-.6,1 -1.03,.45 -.99,-.12C-.95,-.66 -.35,-.86 0,-1.08Z', 'M-.64,-.42Q-.2,-.62 0,-.84Q.2,-.62 .64,-.42'],
+    premolar: ['M-.92,-.5C-.92,-1.02 -.35,-1.1 0,-.9C.35,-1.1 .92,-1.02 .92,-.5C1.02,-.15 1.02,.2 .92,.52C.76,1.1 -.76,1.1 -.92,.52C-1.02,.2 -1.02,-.15 -.92,-.5Z', 'M-.72,-.12Q-.5,0 -.72,.14M.72,-.12Q.5,0 .72,.14M0,-.9L0,-.66'],
+    molar: ['M-.6,-.99C-.3,-1.07 -.2,-.88 0,-.88C.2,-.88 .3,-1.07 .6,-.99C.96,-.9 1.06,-.58 .98,-.32C.9,-.1 .9,.1 .98,.32C1.06,.62 .96,.92 .6,.99C.3,1.07 .2,.88 0,.88C-.2,.88 -.3,1.07 -.6,.99C-.96,.92 -1.06,.62 -.98,.32C-.9,.1 -.9,-.1 -.98,-.32C-1.06,-.58 -.96,-.9 -.6,-.99Z',
+      'M0,-.88L0,-.64M0,.88L0,.64M-.91,0L-.66,0M.91,0L.66,0M-.6,-.68Q-.62,-.46 -.74,-.4M.6,-.68Q.62,-.46 .74,-.4M-.6,.68Q-.62,.46 -.74,.4M.6,.68Q.62,.46 .74,.4'],
+  };
+  const kindOf = t => { const n = t.id % 10; return n <= 2 ? 'incisor' : n === 3 ? 'canine' : !t.perm || n >= 6 ? 'molar' : 'premolar'; };
+  // 모양을 치아 크기로 늘리고, 아랫니는 위아래를 뒤집어 볼 쪽이 바깥을 향하게
+  const scale = (d, t) => d.replace(/(-?[\d.]+),(-?[\d.]+)/g, (_, x, y) => `${(x * t.w / 2).toFixed(1)},${(y * t.h / 2 * (t.up ? 1 : -1)).toFixed(1)}`);
+
+  // 잇몸: 치아가 놓이는 타원을 따라 그리는 띠
+  const gum = (rx, ry, up, end) => 'M' + Array.from({ length: 41 }, (_, i) => {
+    const a = (i * end / 20 - end) * Math.PI / 180;
+    return `${(CX + rx * Math.sin(a)).toFixed(1)} ${(up ? 205 - ry * Math.cos(a) : 315 + ry * Math.cos(a)).toFixed(1)}`;
+  }).join('L');
+
   const eruptText = t => `${t.erupt[0]}~${t.erupt[1]}${t.perm ? '세' : '개월'}`;
   const shedText = t => `${t.shed[0]}~${t.shed[1]}세`;
   // 영구치 자리의 젖니 번호 (앞에서 다섯 번째까지만 있음)
@@ -64,7 +82,7 @@
       const num = real ?? (happened ? '✓' : order.erupt[+perm](t));
       const label = !r ? '' : r.gone ? '빠짐' : !r.erupted ? '' : perm ? `${Math.floor(months(r.erupted) / 12)}세` : `${months(r.erupted)}개월`;
       return `<g class="tooth ${perm ? 'perm' : 'baby'} ${state + (next ? ' next' : '')}" data-tooth="${t.id}" role="button" tabindex="0" aria-label="${t.name}, ${happened ? '우리 아이' : '보통'} 순서 ${num}, ${state === 'none' ? '아직' : state === 'gone' ? '빠짐' : '남'}">
-        <rect x="${t.x - t.w / 2}" y="${t.y - t.h / 2}" width="${t.w}" height="${t.h}" rx="${perm ? 10 : 14}" transform="rotate(${t.turn} ${t.x} ${t.y})"/>
+        <g transform="translate(${t.x.toFixed(1)} ${t.y.toFixed(1)}) rotate(${t.turn})"><path class="crown" d="${scale(SHAPE[kindOf(t)][0], t)}"/><path class="groove" d="${scale(SHAPE[kindOf(t)][1], t)}"/></g>
         <text class="num ${happened ? 'real' : 'usual'}" x="${t.x}" y="${t.y + (label ? -2.5 : 4.5)}" text-anchor="middle">${num}</text>
         ${label ? `<text x="${t.x}" y="${t.y + 10}" text-anchor="middle">${label}</text>` : ''}</g>`;
     }).join('');
@@ -75,6 +93,9 @@
         ? `<text class="age" x="${col}" y="${t.row + 4}">${eruptText(t)}</text>`
         : `<text class="age" x="${col}" y="${t.row - 1}">나옴 ${eruptText(t)}</text><text class="age shed" x="${col}" y="${t.row + 12}">빠짐 ${shedText(t)}</text>`)).join('');
     return `<svg class="teeth" viewBox="0 0 360 520" aria-label="${perm ? '영구치' : '젖니'} 배치도">
+      <defs><radialGradient id="ivory" cx="42%" cy="38%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset=".65" stop-color="#fffaf0"/><stop offset="1" stop-color="#eadfc8"/></radialGradient>
+        <radialGradient id="bluish" cx="42%" cy="38%" r="70%"><stop offset="0" stop-color="#f2f8ff"/><stop offset="1" stop-color="#bcd7f6"/></radialGradient></defs>
+      ${[true, false].map(up => `<path class="gum" stroke-width="${perm ? 36 : 52}" d="${gum(perm ? 122 : 112, perm ? 180 : 168, up, perm ? 99 : 94)}"/>`).join('')}
       <text class="jaw" x="${CX}" y="${perm ? 142 : 150}" text-anchor="middle">윗니</text><text class="jaw" x="${CX}" y="${perm ? 388 : 380}" text-anchor="middle">아랫니</text>
       <text x="${CX - 42}" y="264" text-anchor="middle">아이의 오른쪽</text><text x="${CX + 42}" y="264" text-anchor="middle">아이의 왼쪽</text>
       <line class="grid" x1="${CX}" x2="${CX}" y1="235" y2="285"/>${ages}${teeth}</svg>`;
