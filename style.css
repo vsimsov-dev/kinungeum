@@ -89,3 +89,4 @@ svg.teeth text.jaw{font-size:15px;font-weight:700}
 dialog form>button:not(.ghost){display:block;width:100%;margin-top:8px}
 .teethlog{font-size:13px}.teethlog td+td,.teethlog th+th{white-space:nowrap;padding-left:8px}
 svg .tooth text.num{font-size:13px}
+svg .tooth text.num.usual{fill:var(--muted);font-weight:400}svg .tooth.plain text.num.usual{fill:#6b6a66}svg .tooth text.num.real{font-size:15px}

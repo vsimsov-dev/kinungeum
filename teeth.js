@@ -37,16 +37,27 @@
   const babyOf = id => id % 10 <= 5 ? id + 40 : null;
 
   // records: { 치아번호: {erupted, gone, shed} }, months: 날짜를 생후 개월 수로
-  // 이 안의 위 숫자는 보통 나는 순서, 아래 글자는 우리 아이 기록. shedOrder면 빠지는 순서만 보여준다
+  // 이 안의 위 숫자: 아직 안 난(빠진) 이는 보통 순서(연하게), 난(빠진) 이는 기록한 날짜로 매긴 우리 아이 순서
+  // shedOrder면 빠지는 순서를 보여준다
   function svg(records, months, perm, shedOrder) {
+    // 우리 아이 순서: 같은 종류(젖니/영구치)에서 날짜가 이른 순, 같은 날은 같은 번호
+    const realOrder = key => {
+      const ids = list.filter(t => t.perm === perm && records[t.id]?.[key]).map(t => t.id);
+      const dates = [...new Set(ids.map(id => records[id][key]))].sort();
+      return Object.fromEntries(ids.map(id => [id, dates.indexOf(records[id][key]) + 1]));
+    };
+    const came = realOrder('erupted'), went = realOrder('shed');
     const teeth = list.filter(t => t.perm === perm).map(t => {
       const r = records[t.id], state = !r ? 'none' : r.gone ? 'gone' : 'in';
       const next = perm && !r && records[babyOf(t.id)]?.gone; // 젖니가 빠진 자리
-      const label = shedOrder || !r ? '' : r.gone ? '빠짐' : !r.erupted ? '✓' : perm ? `${Math.floor(months(r.erupted) / 12)}세` : `${months(r.erupted)}개월`;
-      const num = shedOrder ? order.shed[0](t) : order.erupt[+perm](t);
-      return `<g class="tooth ${perm ? 'perm' : 'baby'} ${shedOrder ? 'plain' : state + (next ? ' next' : '')}" data-tooth="${t.id}" role="button" tabindex="0" aria-label="${t.name}, ${shedOrder ? '빠지는' : '나는'} 순서 ${num}, ${state === 'none' ? '아직' : state === 'gone' ? '빠짐' : '남'}">
+      const label = !r || (shedOrder && !r.gone) ? '' : r.gone ? '빠짐' : !r.erupted ? '' : perm ? `${Math.floor(months(r.erupted) / 12)}세` : `${months(r.erupted)}개월`;
+      // 빠진 이는 빠진 순서, 난 이는 난 순서. 났거나 빠졌는데 날짜를 모르면 번호 없이 ✓
+      const happened = shedOrder ? r?.gone : !!r;
+      const real = !happened ? null : shedOrder || r.gone ? went[t.id] : came[t.id];
+      const num = !happened ? (shedOrder ? order.shed[0](t) : order.erupt[+perm](t)) : real ?? '✓';
+      return `<g class="tooth ${perm ? 'perm' : 'baby'} ${shedOrder && !r?.gone ? 'plain' : state + (next ? ' next' : '')}" data-tooth="${t.id}" role="button" tabindex="0" aria-label="${t.name}, ${happened ? '우리 아이' : '보통'} 순서 ${num}, ${state === 'none' ? '아직' : state === 'gone' ? '빠짐' : '남'}">
         <rect x="${t.x - t.w / 2}" y="${t.y - t.h / 2}" width="${t.w}" height="${t.h}" rx="${perm ? 10 : 14}" transform="rotate(${t.turn} ${t.x} ${t.y})"/>
-        <text class="num" x="${t.x}" y="${t.y + (label ? -2.5 : 4.5)}" text-anchor="middle">${num}</text>
+        <text class="num ${happened ? 'real' : 'usual'}" x="${t.x}" y="${t.y + (label ? -2.5 : 4.5)}" text-anchor="middle">${num}</text>
         ${label ? `<text x="${t.x}" y="${t.y + 10}" text-anchor="middle">${label}</text>` : ''}</g>`;
     }).join('');
     return `<svg class="teeth" viewBox="0 0 360 520" aria-label="${perm ? '영구치' : '젖니'} 배치도">

@@ -375,8 +375,8 @@
       ${perm ? '' : `<div class="range">${[[false, '우리 아이'], [true, '빠지는 순서']].map(([v, text]) => `<button class="${v === shedOrder ? 'on' : ''}" aria-pressed="${v === shedOrder}" data-shed="${v}">${text}</button>`).join('')}</div>`}
       ${shed ? '' : `<div class="legend">${key('none', '아직')}${perm ? key('perm', '났어요') + key('next', '곧 날 자리') : key('in', '났어요') + key('gone', '빠졌어요')}</div>`}
       ${window.Teeth.svg(records, months, perm, shed)}
-      <p class="muted">${shed ? '숫자는 보통 빠지는 순서예요. 같은 숫자는 비슷한 때예요.'
-        : `이 안의 숫자는 보통 나는 순서예요. 이를 누르면 난 날을 기록${perm ? '해요.' : '하고, 난 이를 다시 누르면 빠진 날을 기록해요.'}`}</p></section>
+      <p class="muted">${shed ? '빠진 이의 <b>진한 숫자</b>는 우리 아이가 실제로 빠진 순서, 나머지 연한 숫자는 보통 빠지는 순서예요.'
+        : `<b>진한 숫자</b>는 기록한 날짜로 매긴 우리 아이 순서${perm ? '' : '(빠진 이는 빠진 순서)'}, 연한 숫자는 보통 나는 순서예요. 이를 누르면 난 날을 기록${perm ? '해요.' : '하고, 난 이를 다시 누르면 빠진 날을 기록해요.'}`}</p></section>
       ${rows.length ? `<section class="card"><h2>${esc(c.name)} ${word} 기록 <small>(누르면 수정)</small></h2><table class="teethlog"><thead><tr><th>치아</th><th>난 날</th>${perm ? '' : '<th>빠진 날</th>'}</tr></thead><tbody>${rows.map(({ t, r }) =>
         `<tr tabindex="0" data-tooth="${t.id}"><td>${t.name}</td><td>${when(r.erupted)}</td>${perm ? '' : `<td>${r.gone ? (r.shed ? when(r.shed) : '빠짐') : '–'}</td>`}</tr>`).join('')}</tbody></table></section>` : ''}
       <section class="card"><h2>언제 나고 빠질까요?</h2>${window.Teeth.guide(perm)}
