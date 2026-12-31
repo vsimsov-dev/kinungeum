@@ -1,4 +1,4 @@
-// 젖니 20개(안쪽 줄)와 영구치 28개(바깥 줄)의 도식과 시기표. 시기: 미국치과의사협회(ADA) 치아 발달표. 사랑니는 뺀다
+// 젖니 20개와 영구치 28개의 도식(탭을 나눠 따로 그린다)과 시기표. 시기: 미국치과의사협회(ADA) 치아 발달표. 사랑니는 뺀다
 (function () {
   // 앞니부터 어금니 순서: [이름, 나는 시기, 빠지는 시기(젖니만)]. 젖니가 나는 시기는 개월, 나머지는 세
   const BABY = {
@@ -10,13 +10,13 @@
     low: [['가운데 앞니', [6, 7]], ['옆 앞니', [7, 8]], ['송곳니', [9, 10]], ['첫째 작은어금니', [10, 12]], ['둘째 작은어금니', [11, 12]], ['첫째 큰어금니', [6, 7]], ['둘째 큰어금니', [11, 13]]],
   };
   // 배치: [각도, 너비, 높이]
-  const BABY_AT = [[10, 28, 30], [30, 27, 29], [49, 27, 29], [69, 31, 31], [91, 33, 33]];
-  const PERM_AT = [[7, 29, 33], [21.5, 26, 31], [36, 27, 32], [50.5, 28, 30], [65, 28, 30], [81, 33, 33], [98, 33, 32]];
+  const BABY_AT = [[9, 35, 41], [27.5, 33, 39], [46, 34, 40], [67.5, 42, 42], [91.5, 45, 45]];
+  const PERM_AT = [[7, 30, 36], [21.5, 28, 35], [36, 29, 36], [50.5, 30, 34], [65, 30, 34], [81, 35, 36], [98, 35, 35]];
 
   // 번호는 치과 표기(FDI). 그림의 왼쪽이 아이의 오른쪽. 1~4는 영구치, 5~8은 젖니
   const make = (perm, q, side, up) => (perm ? PERM : BABY)[up ? 'up' : 'low'].map(([name, erupt, shed], i) => {
     const [angle, w, h] = (perm ? PERM_AT : BABY_AT)[i], t = angle * Math.PI / 180;
-    const rx = perm ? 152 : 100, ry = perm ? 180 : 122;
+    const rx = perm ? 152 : 138, ry = perm ? 180 : 168;
     return { id: q * 10 + i + 1, perm, up, name: `${perm ? '영구치 ' : ''}${up ? '윗니' : '아랫니'} ${side < 0 ? '오른쪽' : '왼쪽'} ${name}`, short: name, erupt, shed, w, h,
       x: 180 + side * rx * Math.sin(t), y: up ? 205 - ry * Math.cos(t) : 315 + ry * Math.cos(t), turn: side * (up ? angle : -angle) };
   });
@@ -36,21 +36,21 @@
   // 영구치 자리의 젖니 번호 (앞에서 다섯 번째까지만 있음)
   const babyOf = id => id % 10 <= 5 ? id + 40 : null;
 
-  // records: { 치아번호: {erupted, gone, shed} }, months: 날짜를 생후 개월 수로, view: 'mine' | 'erupt' | 'shed'
-  function svg(records, months, view) {
-    const teeth = list.map(t => {
+  // records: { 치아번호: {erupted, gone, shed} }, months: 날짜를 생후 개월 수로
+  // 이 안의 위 숫자는 보통 나는 순서, 아래 글자는 우리 아이 기록. shedOrder면 빠지는 순서만 보여준다
+  function svg(records, months, perm, shedOrder) {
+    const teeth = list.filter(t => t.perm === perm).map(t => {
       const r = records[t.id], state = !r ? 'none' : r.gone ? 'gone' : 'in';
-      const next = t.perm && !r && records[babyOf(t.id)]?.gone; // 젖니가 빠진 자리
-      let label;
-      if (view === 'erupt') label = order.erupt[+t.perm](t);
-      else if (view === 'shed') label = t.perm ? '' : order.shed[0](t);
-      else label = state === 'gone' ? '빠짐' : state === 'none' ? '' : !r.erupted ? '✓' : t.perm ? `${Math.floor(months(r.erupted) / 12)}세` : `${months(r.erupted)}개월`;
-      return `<g class="tooth ${t.perm ? 'perm' : 'baby'} ${view === 'mine' ? state + (next ? ' next' : '') : 'plain'}${view === 'shed' && t.perm ? ' dim' : ''}" data-tooth="${t.id}" role="button" tabindex="0" aria-label="${t.name}, ${state === 'none' ? '아직' : state === 'gone' ? '빠짐' : '남'}">
-        <rect x="${t.x - t.w / 2}" y="${t.y - t.h / 2}" width="${t.w}" height="${t.h}" rx="${t.w > 30 ? 9 : 12}" transform="rotate(${t.turn} ${t.x} ${t.y})"/>
-        <text x="${t.x}" y="${t.y + 3.5}" text-anchor="middle">${label}</text></g>`;
+      const next = perm && !r && records[babyOf(t.id)]?.gone; // 젖니가 빠진 자리
+      const label = shedOrder || !r ? '' : r.gone ? '빠짐' : !r.erupted ? '✓' : perm ? `${Math.floor(months(r.erupted) / 12)}세` : `${months(r.erupted)}개월`;
+      const num = shedOrder ? order.shed[0](t) : order.erupt[+perm](t);
+      return `<g class="tooth ${perm ? 'perm' : 'baby'} ${shedOrder ? 'plain' : state + (next ? ' next' : '')}" data-tooth="${t.id}" role="button" tabindex="0" aria-label="${t.name}, ${shedOrder ? '빠지는' : '나는'} 순서 ${num}, ${state === 'none' ? '아직' : state === 'gone' ? '빠짐' : '남'}">
+        <rect x="${t.x - t.w / 2}" y="${t.y - t.h / 2}" width="${t.w}" height="${t.h}" rx="${perm ? 10 : 14}" transform="rotate(${t.turn} ${t.x} ${t.y})"/>
+        <text class="num" x="${t.x}" y="${t.y + (label ? -2.5 : 4.5)}" text-anchor="middle">${num}</text>
+        ${label ? `<text x="${t.x}" y="${t.y + 10}" text-anchor="middle">${label}</text>` : ''}</g>`;
     }).join('');
-    return `<svg class="teeth" viewBox="0 0 360 520" aria-label="치아 배치도. 안쪽 줄은 젖니, 바깥 줄은 영구치">
-      <text class="jaw" x="180" y="142" text-anchor="middle">윗니</text><text class="jaw" x="180" y="388" text-anchor="middle">아랫니</text>
+    return `<svg class="teeth" viewBox="0 0 360 520" aria-label="${perm ? '영구치' : '젖니'} 배치도">
+      <text class="jaw" x="180" y="${perm ? 142 : 150}" text-anchor="middle">윗니</text><text class="jaw" x="180" y="${perm ? 388 : 380}" text-anchor="middle">아랫니</text>
       <text x="130" y="264" text-anchor="middle">아이의 오른쪽</text><text x="230" y="264" text-anchor="middle">아이의 왼쪽</text>
       <line class="grid" x1="180" x2="180" y1="235" y2="285"/>${teeth}</svg>`;
   }
