@@ -14,15 +14,15 @@
   const PERM_AT = [[7, 30, 36], [21.5, 28, 35], [36, 29, 36], [50.5, 30, 34], [65, 30, 34], [81, 35, 36], [98, 35, 35]];
 
   const CX = 140; // 도식의 가운데. 오른쪽에 시기를 적을 자리를 남긴다
-  // 시기 글자의 높이 (윗니, 앞니부터). 아랫니는 위아래를 뒤집은 자리
-  const BABY_ROW = [30, 62, 102, 150, 205], PERM_ROW = [22, 45, 69, 98, 133, 178, 229];
-
   // 번호는 치과 표기(FDI). 그림의 왼쪽이 아이의 오른쪽. 1~4는 영구치, 5~8은 젖니
   const make = (perm, q, side, up) => (perm ? PERM : BABY)[up ? 'up' : 'low'].map(([name, erupt, shed], i) => {
     const [angle, w, h] = (perm ? PERM_AT : BABY_AT)[i], t = angle * Math.PI / 180;
-    const rx = perm ? 122 : 112, ry = perm ? 180 : 168, row = (perm ? PERM_ROW : BABY_ROW)[i];
+    const rx = perm ? 122 : 112, ry = perm ? 180 : 168;
+    const x = CX + side * rx * Math.sin(t), y = up ? 205 - ry * Math.cos(t) : 315 + ry * Math.cos(t);
+    const nx = Math.sin(t) / rx, ny = Math.cos(t) / ry, out = h / 2 / Math.hypot(nx, ny);
+    const edge = { x: x + side * nx * out, y: y + (up ? -1 : 1) * ny * out };
     return { id: q * 10 + i + 1, perm, up, name: `${perm ? '영구치 ' : ''}${up ? '윗니' : '아랫니'} ${side < 0 ? '오른쪽' : '왼쪽'} ${name}`, short: name, erupt, shed, w, h,
-      x: CX + side * rx * Math.sin(t), side, row: up ? row : 520 - row, y: up ? 205 - ry * Math.cos(t) : 315 + ry * Math.cos(t), turn: side * (up ? angle : -angle) };
+      x, y, side, edge, turn: side * (up ? angle : -angle) };
   });
   const list = [false, true].flatMap(perm => [[1, -1, true], [2, 1, true], [4, -1, false], [3, 1, false]]
     .flatMap(([q, side, up]) => make(perm, perm ? q : [5, 6, 8, 7][[1, 2, 4, 3].indexOf(q)], side, up)));
@@ -87,18 +87,26 @@
         ${label ? `<text x="${t.x}" y="${t.y + 10}" text-anchor="middle">${label}</text>` : ''}</g>`;
     }).join('');
     // 좌우가 같아서 오른쪽 이 옆에만 보통 나는 때(와 빠지는 때)를 적는다
-    const col = perm ? 298 : 282;
-    const ages = list.filter(t => t.perm === perm && t.side > 0).map(t =>
-      `<line class="lead" x1="${t.x + t.w / 2 + 1}" y1="${t.y}" x2="${col - 3}" y2="${t.row}"/>` + (perm
-        ? `<text class="age" x="${col}" y="${t.row + 4}">${eruptText(t)}</text>`
-        : `<text class="age" x="${col}" y="${t.row - 1}">나옴 ${eruptText(t)}</text><text class="age shed" x="${col}" y="${t.row + 12}">빠짐 ${shedText(t)}</text>`)).join('');
+    // 선은 치아 바깥 끝에서 가로로 빼야 옆 치아를 지나지 않는다. 글자끼리 겹치면 그 뒤에서만 살짝 꺾는다
+    const col = perm ? 298 : 284, gap = perm ? 14 : 27;
+    const ages = [true, false].map(up => {
+      let prev = -Infinity;
+      return list.filter(t => t.perm === perm && t.side > 0 && t.up === up).map(t => {
+        const y = up ? t.edge.y : 520 - t.edge.y; // 윗니 기준으로 배치하고 아랫니는 뒤집는다
+        const row = prev = Math.max(y, prev + gap), at = up ? row : 520 - row;
+        const bend = Math.max(t.edge.x, col - 10);
+        return `<polyline class="lead" points="${t.edge.x.toFixed(1)},${t.edge.y.toFixed(1)} ${bend.toFixed(1)},${t.edge.y.toFixed(1)} ${col - 3},${at.toFixed(1)}"/>` + (perm
+          ? `<text class="age" x="${col}" y="${at + 4}">${eruptText(t)}</text>`
+          : `<text class="age" x="${col}" y="${at - 1}">나옴 ${eruptText(t)}</text><text class="age shed" x="${col}" y="${at + 12}">빠짐 ${shedText(t)}</text>`);
+      }).join('');
+    }).join('');
     return `<svg class="teeth" viewBox="0 0 360 520" aria-label="${perm ? '영구치' : '젖니'} 배치도">
       <defs><radialGradient id="ivory" cx="42%" cy="38%" r="70%"><stop offset="0" stop-color="#fff"/><stop offset=".65" stop-color="#fffaf0"/><stop offset="1" stop-color="#eadfc8"/></radialGradient>
         <radialGradient id="bluish" cx="42%" cy="38%" r="70%"><stop offset="0" stop-color="#f2f8ff"/><stop offset="1" stop-color="#bcd7f6"/></radialGradient></defs>
       ${[true, false].map(up => `<path class="gum" stroke-width="${perm ? 36 : 52}" d="${gum(perm ? 122 : 112, perm ? 180 : 168, up, perm ? 99 : 94)}"/>`).join('')}
       <text class="jaw" x="${CX}" y="${perm ? 142 : 150}" text-anchor="middle">윗니</text><text class="jaw" x="${CX}" y="${perm ? 388 : 380}" text-anchor="middle">아랫니</text>
       <text x="${CX - 42}" y="264" text-anchor="middle">아이의 오른쪽</text><text x="${CX + 42}" y="264" text-anchor="middle">아이의 왼쪽</text>
-      <line class="grid" x1="${CX}" x2="${CX}" y1="235" y2="285"/>${ages}${teeth}</svg>`;
+      <line class="grid" x1="${CX}" x2="${CX}" y1="235" y2="285"/>${ages}${teeth}${list.filter(t => t.perm === perm && t.side > 0).map(t => `<circle class="leaddot" cx="${t.edge.x.toFixed(1)}" cy="${t.edge.y.toFixed(1)}" r="2.2"/>`).join('')}</svg>`;
   }
 
   window.Teeth = { list, svg, eruptText, shedText };
