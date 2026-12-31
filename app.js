@@ -374,6 +374,7 @@
       <section class="card"><h2>${word} <small>(난 이 ${rows.length}/${perm ? 28 : 20}${gone ? ` · 빠진 이 ${gone}` : ''})</small></h2>
       ${perm ? '' : `<div class="range">${[[false, '우리 아이'], [true, '빠지는 순서']].map(([v, text]) => `<button class="${v === shedOrder ? 'on' : ''}" aria-pressed="${v === shedOrder}" data-shed="${v}">${text}</button>`).join('')}</div>`}
       ${shed ? '' : `<div class="legend">${key('none', '아직')}${perm ? key('perm', '났어요') + key('next', '곧 날 자리') : key('in', '났어요') + key('gone', '빠졌어요')}</div>`}
+      ${perm ? '<p class="muted">오른쪽 나이는 보통 나는 때예요.</p>' : ''}
       ${window.Teeth.svg(records, months, perm, shed)}
       <p class="muted">${shed ? '빠진 이의 <b>진한 숫자</b>는 우리 아이가 실제로 빠진 순서, 나머지 연한 숫자는 보통 빠지는 순서예요.'
         : `좌우 한 쌍은 같은 번호예요. <b>진한 숫자</b>는 기록한 날짜로 매긴 우리 아이 순서${perm ? '' : '(빠진 이는 빠진 순서)'}, 연한 숫자는 보통 나는 순서예요. 이를 누르면 난 날을 기록${perm ? '해요.' : '하고, 난 이를 다시 누르면 빠진 날을 기록해요.'}`}</p></section>
