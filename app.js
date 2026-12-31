@@ -7,6 +7,7 @@
   const ageText = m => `${Math.floor(m / 12)}세 ${m % 12}개월`;
   const KIND = { height: { key: 'h', label: '키', unit: 'cm' }, weight: { key: 'w', label: '몸무게', unit: 'kg' } };
   let store, realStore, children = [], childId = localStorage.getItem('childId'), kind = 'height', recent = localStorage.getItem('range') === 'recent';
+  let page = 'growth'; // 'growth' | 'teeth'
   let zoom = null; // 그래프를 드래그해 고른 구간 [시작 개월, 끝 개월]
 
   const fail = e => alert('문제가 생겼어요: ' + (e.message || e));
@@ -332,6 +333,49 @@
     svg.addEventListener('touchmove', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
   }
 
+  // 치아: 안 난 이는 점선. 누르면 난 날, 난 이를 누르면 빠진 날을 입력
+  function toothForm(c, id) {
+    const t = window.Teeth.list.find(x => x.id === id), r = (c.teeth || []).find(x => x.tooth === id);
+    const dateInput = (name, label, value, min) => `<label>${label}<input type="date" name="${name}" min="${min}" max="${today()}" value="${value || ''}"></label>`;
+    const fields = !r ? dateInput('erupted', '난 날', today(), c.birth)
+      : dateInput('erupted', '난 날 (모르면 비워 두세요)', r.erupted, c.birth) + dateInput('shed', '빠진 날', r.gone ? r.shed : today(), r.erupted || c.birth);
+    const save = row => run(async () => { await store.saveTooth(c.id, { tooth: id, ...row }); dlg.close(); });
+    const f = modal(`<h2>${t.name}</h2><p class="muted">보통 ${window.Teeth.eruptText(t)}에 나고 ${window.Teeth.shedText(t)}에 빠져요.</p>${fields}
+      <button>${!r ? '이가 났어요' : r.gone ? '저장' : '이가 빠졌어요'}</button>
+      ${!r ? '<button type="button" class="ghost" id="unknown">났는데 날짜는 몰라요</button>' : ''}
+      ${r && !r.gone ? '<button type="button" class="ghost" id="keep">난 날만 저장</button>' : ''}
+      ${r?.gone ? '<button type="button" class="ghost" id="back">빠짐 표시 취소</button>' : ''}
+      ${r ? '<button type="button" class="ghost" id="del">이 치아 기록 지우기</button>' : ''}
+      <button type="button" class="ghost" data-close>닫기</button>`,
+      v => {
+        if (!r) return v.erupted ? save({ erupted: v.erupted, gone: false, shed: null }) : alert('난 날을 넣거나 "날짜는 몰라요"를 눌러 주세요.');
+        if (v.shed && v.erupted && v.shed < v.erupted) return alert('빠진 날은 난 날보다 빠를 수 없어요.');
+        save({ erupted: v.erupted || null, gone: true, shed: v.shed || null });
+      });
+    const on = (sel, fn) => { const b = f.querySelector(sel); if (b) b.onclick = fn; };
+    on('#unknown', () => save({ erupted: null, gone: false, shed: null }));
+    on('#keep', () => save({ erupted: f.erupted.value || null, gone: false, shed: null }));
+    on('#back', () => save({ erupted: f.erupted.value || null, gone: false, shed: null }));
+    on('#del', () => confirm('이 치아의 기록을 지울까요?') && run(async () => { await store.deleteTooth(c.id, id); dlg.close(); }));
+  }
+
+  function teethView(c) {
+    const records = Object.fromEntries((c.teeth || []).map(r => [r.tooth, r]));
+    const months = date => ageMonths(c.birth, date);
+    const rows = window.Teeth.list.filter(t => records[t.id]).map(t => ({ t, r: records[t.id] }))
+      .sort((a, b) => (a.r.erupted || '').localeCompare(b.r.erupted || ''));
+    const when = date => date ? `${date}<small>${ageText(months(date))}</small>` : '–';
+    const gone = rows.filter(x => x.r.gone).length;
+    return `<section class="card"><h2>젖니 <small>(난 이 ${rows.length}/20${gone ? ` · 빠진 이 ${gone}` : ''})</small></h2>
+      <div class="legend"><span><i class="key none"></i>아직</span><span><i class="key in"></i>났어요</span><span><i class="key gone"></i>빠졌어요</span></div>
+      ${window.Teeth.svg(records, months)}
+      <p class="muted">이를 누르면 난 날을, 한 번 더 누르면 빠진 날을 기록해요.</p></section>
+      ${rows.length ? `<section class="card"><h2>${esc(c.name)} 치아 기록 <small>(누르면 수정)</small></h2><table class="teethlog"><thead><tr><th>치아</th><th>난 날</th><th>빠진 날</th></tr></thead><tbody>${rows.map(({ t, r }) =>
+        `<tr tabindex="0" data-tooth="${t.id}"><td>${t.name}</td><td>${when(r.erupted)}</td><td>${r.gone ? (r.shed ? when(r.shed) : '빠짐') : '–'}</td></tr>`).join('')}</tbody></table></section>` : ''}
+      <section class="card"><h2>언제 나고 빠질까요?</h2>${window.Teeth.guide()}
+      <p class="muted note">미국치과의사협회(ADA) 유치 발달표 기준. 아이마다 몇 달씩 다를 수 있어요. 걱정되면 소아치과에서 상담하세요.</p></section>`;
+  }
+
   function render() {
     if (!children.length) {
       app.innerHTML = `<section class="card center"><p>아이를 등록하면 성장 그래프가 보여요.</p><button id="addChild">아이 추가</button>
@@ -339,20 +383,31 @@
       $('#addChild').onclick = () => childForm();
       return;
     }
-    const both = childId === 'all' && children.length > 1;
+    const teeth = page === 'teeth';
+    const both = !teeth && childId === 'all' && children.length > 1;
     const c = children.find(x => x.id === childId) || children[0];
     childId = both ? 'all' : c.id; localStorage.setItem('childId', childId);
     const chip = (id, text) => `<button class="chip${id === childId ? ' on' : ''}" data-child="${id}">${text}</button>`;
-    app.innerHTML = `${store.demo ? '<p class="card muted">둘러보기 중이에요. 예시 데이터이며 저장되지 않아요. <button class="link" id="exitDemo">나가기</button></p>' : ''}<nav class="chips">${children.map(x => chip(x.id, esc(x.name))).join('')}${children.length > 1 ? chip('all', '함께 보기') : ''}<button class="chip" id="addChild">＋</button></nav>
+    app.innerHTML = `${store.demo ? '<p class="card muted">둘러보기 중이에요. 예시 데이터이며 저장되지 않아요. <button class="link" id="exitDemo">나가기</button></p>' : ''}<nav class="tabs">${[['growth', '📏 성장'], ['teeth', '🦷 치아']].map(([v, t]) => `<button class="${v === page ? 'on' : ''}" data-page="${v}">${t}</button>`).join('')}</nav>
+      <nav class="chips">${children.map(x => chip(x.id, esc(x.name))).join('')}${children.length > 1 && !teeth ? chip('all', '함께 보기') : ''}<button class="chip" id="addChild">＋</button></nav>
       ${both ? '' : `<p class="muted row"><span>지금 ${ageText(ageMonths(c.birth, today()))}</span><button class="link" id="editChild">정보 수정</button></p>`}
-      <nav class="tabs">${Object.entries(KIND).map(([k, v]) => `<button class="${k === kind ? 'on' : ''}" data-kind="${k}">${v.label}</button>`).join('')}</nav>
+      ${teeth ? teethView(c) : `<nav class="tabs">${Object.entries(KIND).map(([k, v]) => `<button class="${k === kind ? 'on' : ''}" data-kind="${k}">${v.label}</button>`).join('')}</nav>
       ${both ? chart(children, kind) + latest(kind) : chart([c], kind) + shotCard(c) + summary(c, kind) + history(c)}
       <p class="muted foot">비교 기준: 질병관리청 2017 소아청소년 성장도표. 참고용이며, 성장이 걱정되면 소아청소년과에서 상담하세요.</p>
-      ${both ? '' : '<button class="fab" id="add">＋ 기록 추가</button>'}`;
+      ${both ? '' : '<button class="fab" id="add">＋ 기록 추가</button>'}`}`;
+    app.querySelectorAll('[data-page]').forEach(b => b.onclick = () => { page = b.dataset.page; zoom = null; render(); });
     app.querySelectorAll('[data-child]').forEach(b => b.onclick = () => { childId = b.dataset.child; zoom = null; render(); });
     app.querySelectorAll('[data-kind]').forEach(b => b.onclick = () => { kind = b.dataset.kind; render(); });
     $('#addChild').onclick = () => childForm();
     if (store.demo) $('#exitDemo').onclick = exitDemo;
+    if (teeth) {
+      $('#editChild').onclick = () => childForm(c);
+      app.querySelectorAll('[data-tooth]').forEach(el => {
+        el.onclick = () => toothForm(c, Number(el.dataset.tooth));
+        el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.onclick(); } };
+      });
+      return;
+    }
     app.querySelectorAll('[data-range]').forEach(b => b.onclick = () => { recent = b.dataset.range === 'recent'; localStorage.setItem('range', b.dataset.range); zoom = null; render(); });
     if (!both) { $('#editChild').onclick = () => childForm(c); $('#add').onclick = () => measureForm(c);
       [['#shotStart'], ['#shotEdit'], ['#shotEnd', true]].forEach(([id, ending]) => { const b = $(id); if (b) b.onclick = () => shotForm(c, ending); }); }
@@ -520,6 +575,8 @@
         if (!t) { await store.saveChild({ name: c.name, sex: c.sex, birth: c.birth, gh_name: c.gh_name || null, gh_start: c.gh_start || null, gh_end: c.gh_end || null }); t = await find(); }
         for (const m of c.measurements)
           if (!t.measurements.some(x => x.date === m.date)) await store.saveMeasure(t.id, { date: m.date, h: m.h, w: m.w });
+        for (const r of c.teeth || [])
+          if (!(t.teeth || []).some(x => x.tooth === r.tooth)) await store.saveTooth(t.id, { tooth: r.tooth, erupted: r.erupted, gone: r.gone, shed: r.shed });
       }
       dlg.close();
     });

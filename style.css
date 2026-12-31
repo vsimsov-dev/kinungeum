@@ -74,3 +74,15 @@ p.shot{text-align:right;margin:4px 0 10px}
 .chart svg{touch-action:pan-y;user-select:none;-webkit-user-select:none}
 svg rect.select{fill:var(--brand);opacity:.3}
 #unzoom{font-size:13px;padding:6px 12px}
+svg.teeth{max-width:360px;margin:6px auto}
+.tooth{cursor:pointer;outline:none}.tooth rect{stroke-width:1.5}
+.tooth.none rect{fill:transparent;stroke:var(--med);stroke-dasharray:3 3}
+.tooth.in rect{fill:#fff;stroke:#e0a800}
+.tooth.gone rect{fill:var(--band1);stroke:var(--med)}
+.tooth:focus-visible rect{stroke:var(--blue);stroke-width:3}
+svg .tooth text{font-size:9.5px;font-weight:700;fill:#3a2418;pointer-events:none}svg .tooth.gone text{fill:var(--ink)}
+svg text.jaw{font-size:15px;font-weight:700}
+.legend i.key{border-radius:3px;border:1.5px solid var(--med)}.legend i.key.none{border-style:dashed}
+.legend i.key.in{background:#fff;border-color:#e0a800}.legend i.key.gone{background:var(--band1)}
+dialog form>button:not(.ghost){display:block;width:100%;margin-top:8px}
+.teethlog{font-size:13px}.teethlog td+td,.teethlog th+th{white-space:nowrap;padding-left:8px}

@@ -24,6 +24,14 @@
       const d = this.read(), c = d.children.find(c => c.id === childId);
       c.measurements = c.measurements.filter(m => m.id !== id); this.write(d);
     },
+    async saveTooth(childId, row) {
+      const d = this.read(), c = d.children.find(c => c.id === childId);
+      c.teeth = [...(c.teeth || []).filter(t => t.tooth !== row.tooth), row]; this.write(d);
+    },
+    async deleteTooth(childId, tooth) {
+      const d = this.read(), c = d.children.find(c => c.id === childId);
+      c.teeth = (c.teeth || []).filter(t => t.tooth !== tooth); this.write(d);
+    },
   };
 
   // 둘러보기: 가상의 아이 데이터. 메모리에만 두고 저장하지 않는다
@@ -31,9 +39,10 @@
     const day = months => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - months); return d.toISOString().slice(0, 10); };
     const kid = (id, name, sex, age, list, extra) => ({ id, name, sex, birth: day(age), ...extra,
       measurements: list.map(([ago, h, w], i) => ({ id: id + i, date: day(ago), h, w })) });
+    const tooth = (n, ago, gone) => ({ tooth: n, erupted: day(ago), gone: !!gone, shed: gone ? day(gone) : null });
     let data = { children: [
-      kid('demo1', '하늘', 1, 93, [[57, 99.5, 15.8], [45, 106, 17.3], [33, 111.5, 19], [21, 117, 21], [9, 122, 23], [1, 125, 24.5]], { gh_name: '생활습관', gh_start: day(12), gh_end: null }),
-      kid('demo2', '바다', 2, 66, [[42, 86, 12], [30, 95, 14], [18, 102, 16], [6, 108, 17.8], [1, 110.5, 18.5]]),
+      kid('demo1', '하늘', 1, 93, [[57, 99.5, 15.8], [45, 106, 17.3], [33, 111.5, 19], [21, 117, 21], [9, 122, 23], [1, 125, 24.5]], { gh_name: '생활습관', gh_start: day(12), gh_end: null, teeth: [tooth(81, 86, 12), tooth(71, 85, 11), tooth(51, 84, 5), tooth(61, 83), tooth(52, 82), tooth(62, 82), tooth(82, 81), tooth(72, 80), tooth(54, 78), tooth(64, 77), tooth(84, 77), tooth(74, 76), tooth(53, 73), tooth(63, 73), tooth(83, 72), tooth(73, 72), tooth(85, 66), tooth(75, 65), tooth(55, 64), tooth(65, 63)] }),
+      kid('demo2', '바다', 2, 66, [[42, 86, 12], [30, 95, 14], [18, 102, 16], [6, 108, 17.8], [1, 110.5, 18.5]], { teeth: [tooth(81, 59), tooth(71, 58), tooth(51, 56), tooth(61, 55), tooth(52, 54), tooth(62, 53), tooth(82, 52), tooth(72, 51)] }),
     ] };
     return { ...local, demo: true, read: () => JSON.parse(JSON.stringify(data)), write: d => { data = d; } };
   };
@@ -54,7 +63,7 @@
       async newCode() { ok(await sb.rpc('new_invite_code')); },
       async deleteAccount() { ok(await sb.rpc('delete_account')); await sb.auth.signOut({ scope: 'local' }); },
       async load() {
-        const rows = ok(await sb.from('children').select('id,name,sex,birth,gh_name,gh_start,gh_end,measurements(id,date,h,w)').order('birth'));
+        const rows = ok(await sb.from('children').select('id,name,sex,birth,gh_name,gh_start,gh_end,measurements(id,date,h,w),teeth(tooth,erupted,gone,shed)').order('birth'));
         return rows;
       },
       async saveChild({ id, name, sex, birth, gh_name, gh_start, gh_end }) {
@@ -69,6 +78,8 @@
         ok(id ? await sb.from('measurements').update(row).eq('id', id) : await sb.from('measurements').insert(row));
       },
       async deleteMeasure(_, id) { ok(await sb.from('measurements').delete().eq('id', id)); },
+      async saveTooth(child_id, row) { ok(await sb.from('teeth').upsert({ child_id, ...row }, { onConflict: 'child_id,tooth' })); },
+      async deleteTooth(child_id, tooth) { ok(await sb.from('teeth').delete().eq('child_id', child_id).eq('tooth', tooth)); },
     };
   }
 

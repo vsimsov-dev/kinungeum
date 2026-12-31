@@ -93,3 +93,20 @@ grant select on public.families, public.members to authenticated;
 grant select, insert, update, delete on public.children, public.measurements to authenticated;
 revoke execute on function public.create_family(), public.join_family(text) from public, anon;
 grant execute on function public.create_family(), public.join_family(text), public.my_family() to authenticated;
+
+-- 치아 기록: 행이 있으면 난 이. gone이면 빠진 이 (날짜는 모를 수 있음)
+create table public.teeth (
+  child_id uuid not null references public.children on delete cascade,
+  tooth smallint not null check (tooth / 10 between 5 and 8 and tooth % 10 between 1 and 5),
+  erupted date,
+  gone boolean not null default false,
+  shed date,
+  primary key (child_id, tooth),
+  check (shed is null or (gone and (erupted is null or shed >= erupted)))
+);
+alter table public.teeth enable row level security;
+create policy family_teeth on public.teeth for all to authenticated
+  using (exists (select 1 from public.children c where c.id = child_id and c.family_id = public.my_family()))
+  with check (exists (select 1 from public.children c where c.id = child_id and c.family_id = public.my_family()));
+revoke all on public.teeth from anon;
+grant select, insert, update, delete on public.teeth to authenticated;
