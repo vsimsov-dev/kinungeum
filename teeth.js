@@ -1,40 +1,65 @@
-// 유치(젖니) 20개의 도식과 시기표. 시기: 미국치과의사협회(ADA) 유치 발달표
+// 젖니 20개(안쪽 줄)와 영구치 28개(바깥 줄)의 도식과 시기표. 시기: 미국치과의사협회(ADA) 치아 발달표. 사랑니는 뺀다
 (function () {
-  // 앞니부터 어금니 순서: [이름, 나는 시기(개월), 빠지는 시기(세), 배치 각도, 너비, 높이]
-  const UPPER = [['가운데 앞니', [8, 12], [6, 7], 10, 27, 31], ['옆 앞니', [9, 13], [7, 8], 30, 24, 29], ['송곳니', [16, 22], [10, 12], 49, 25, 30],
-    ['첫째 어금니', [13, 19], [9, 11], 69, 33, 33], ['둘째 어금니', [25, 33], [10, 12], 91, 37, 36]];
-  const LOWER = [['가운데 앞니', [6, 10], [6, 7], 10, 24, 29], ['옆 앞니', [10, 16], [7, 8], 30, 25, 29], ['송곳니', [17, 23], [9, 12], 49, 26, 30],
-    ['첫째 어금니', [14, 18], [9, 11], 69, 34, 33], ['둘째 어금니', [23, 31], [10, 12], 91, 38, 36]];
+  // 앞니부터 어금니 순서: [이름, 나는 시기, 빠지는 시기(젖니만)]. 젖니가 나는 시기는 개월, 나머지는 세
+  const BABY = {
+    up: [['가운데 앞니', [8, 12], [6, 7]], ['옆 앞니', [9, 13], [7, 8]], ['송곳니', [16, 22], [10, 12]], ['첫째 어금니', [13, 19], [9, 11]], ['둘째 어금니', [25, 33], [10, 12]]],
+    low: [['가운데 앞니', [6, 10], [6, 7]], ['옆 앞니', [10, 16], [7, 8]], ['송곳니', [17, 23], [9, 12]], ['첫째 어금니', [14, 18], [9, 11]], ['둘째 어금니', [23, 31], [10, 12]]],
+  };
+  const PERM = {
+    up: [['가운데 앞니', [7, 8]], ['옆 앞니', [8, 9]], ['송곳니', [11, 12]], ['첫째 작은어금니', [10, 11]], ['둘째 작은어금니', [10, 12]], ['첫째 큰어금니', [6, 7]], ['둘째 큰어금니', [12, 13]]],
+    low: [['가운데 앞니', [6, 7]], ['옆 앞니', [7, 8]], ['송곳니', [9, 10]], ['첫째 작은어금니', [10, 12]], ['둘째 작은어금니', [11, 12]], ['첫째 큰어금니', [6, 7]], ['둘째 큰어금니', [11, 13]]],
+  };
+  // 배치: [각도, 너비, 높이]
+  const BABY_AT = [[10, 28, 30], [30, 27, 29], [49, 27, 29], [69, 31, 31], [91, 33, 33]];
+  const PERM_AT = [[7, 29, 33], [21.5, 26, 31], [36, 27, 32], [50.5, 28, 30], [65, 28, 30], [81, 33, 33], [98, 33, 32]];
 
-  // 번호는 치과 표기(FDI). 그림의 왼쪽이 아이의 오른쪽
-  const list = [[5, UPPER, -1, true], [6, UPPER, 1, true], [8, LOWER, -1, false], [7, LOWER, 1, false]]
-    .flatMap(([q, rows, side, up]) => rows.map(([name, erupt, shed, angle, w, h], i) => {
-      const t = angle * Math.PI / 180;
-      return { id: q * 10 + i + 1, name: `${up ? '윗니' : '아랫니'} ${side < 0 ? '오른쪽' : '왼쪽'} ${name}`, erupt, shed, w, h,
-        x: 160 + side * 122 * Math.sin(t), y: up ? 164 - 140 * Math.cos(t) : 266 + 140 * Math.cos(t), turn: side * (up ? angle : -angle) };
-    }));
+  // 번호는 치과 표기(FDI). 그림의 왼쪽이 아이의 오른쪽. 1~4는 영구치, 5~8은 젖니
+  const make = (perm, q, side, up) => (perm ? PERM : BABY)[up ? 'up' : 'low'].map(([name, erupt, shed], i) => {
+    const [angle, w, h] = (perm ? PERM_AT : BABY_AT)[i], t = angle * Math.PI / 180;
+    const rx = perm ? 152 : 100, ry = perm ? 180 : 122;
+    return { id: q * 10 + i + 1, perm, up, name: `${perm ? '영구치 ' : ''}${up ? '윗니' : '아랫니'} ${side < 0 ? '오른쪽' : '왼쪽'} ${name}`, short: name, erupt, shed, w, h,
+      x: 180 + side * rx * Math.sin(t), y: up ? 205 - ry * Math.cos(t) : 315 + ry * Math.cos(t), turn: side * (up ? angle : -angle) };
+  });
+  const list = [false, true].flatMap(perm => [[1, -1, true], [2, 1, true], [4, -1, false], [3, 1, false]]
+    .flatMap(([q, side, up]) => make(perm, perm ? q : [5, 6, 8, 7][[1, 2, 4, 3].indexOf(q)], side, up)));
 
-  const eruptText = t => `${t.erupt[0]}~${t.erupt[1]}개월`;
+  // 보통 순서: 시기 범위의 가운데 값이 이른 순서, 같으면 같은 번호
+  function rank(perm, key) {
+    const mid = t => (t[key][0] + t[key][1]) / 2;
+    const steps = [...new Set(list.filter(t => t.perm === perm).map(mid))].sort((a, b) => a - b);
+    return t => steps.indexOf(mid(t)) + 1;
+  }
+  const order = { erupt: [rank(false, 'erupt'), rank(true, 'erupt')], shed: [rank(false, 'shed')] };
+
+  const eruptText = t => `${t.erupt[0]}~${t.erupt[1]}${t.perm ? '세' : '개월'}`;
   const shedText = t => `${t.shed[0]}~${t.shed[1]}세`;
+  // 영구치 자리의 젖니 번호 (앞에서 다섯 번째까지만 있음)
+  const babyOf = id => id % 10 <= 5 ? id + 40 : null;
 
-  // records: { 치아번호: {erupted, gone, shed} }, months: 날짜를 생후 개월 수로
-  function svg(records, months) {
+  // records: { 치아번호: {erupted, gone, shed} }, months: 날짜를 생후 개월 수로, view: 'mine' | 'erupt' | 'shed'
+  function svg(records, months, view) {
     const teeth = list.map(t => {
       const r = records[t.id], state = !r ? 'none' : r.gone ? 'gone' : 'in';
-      const label = state === 'gone' ? '빠짐' : state === 'in' ? (r.erupted ? `${months(r.erupted)}개월` : '✓') : '';
-      return `<g class="tooth ${state}" data-tooth="${t.id}" role="button" tabindex="0" aria-label="${t.name}, ${state === 'none' ? '아직' : state === 'gone' ? '빠짐' : '남'}">
-        <rect x="${t.x - t.w / 2}" y="${t.y - t.h / 2}" width="${t.w}" height="${t.h}" rx="${t.w > 30 ? 10 : 12}" transform="rotate(${t.turn} ${t.x} ${t.y})"/>
+      const next = t.perm && !r && records[babyOf(t.id)]?.gone; // 젖니가 빠진 자리
+      let label;
+      if (view === 'erupt') label = order.erupt[+t.perm](t);
+      else if (view === 'shed') label = t.perm ? '' : order.shed[0](t);
+      else label = state === 'gone' ? '빠짐' : state === 'none' ? '' : !r.erupted ? '✓' : t.perm ? `${Math.floor(months(r.erupted) / 12)}세` : `${months(r.erupted)}개월`;
+      return `<g class="tooth ${t.perm ? 'perm' : 'baby'} ${view === 'mine' ? state + (next ? ' next' : '') : 'plain'}${view === 'shed' && t.perm ? ' dim' : ''}" data-tooth="${t.id}" role="button" tabindex="0" aria-label="${t.name}, ${state === 'none' ? '아직' : state === 'gone' ? '빠짐' : '남'}">
+        <rect x="${t.x - t.w / 2}" y="${t.y - t.h / 2}" width="${t.w}" height="${t.h}" rx="${t.w > 30 ? 9 : 12}" transform="rotate(${t.turn} ${t.x} ${t.y})"/>
         <text x="${t.x}" y="${t.y + 3.5}" text-anchor="middle">${label}</text></g>`;
     }).join('');
-    return `<svg class="teeth" viewBox="0 0 320 430" aria-label="유치 배치도">
-      <text class="jaw" x="160" y="112" text-anchor="middle">윗니</text><text class="jaw" x="160" y="326" text-anchor="middle">아랫니</text>
-      <text x="90" y="219" text-anchor="middle">아이의 오른쪽</text><text x="230" y="219" text-anchor="middle">아이의 왼쪽</text>
-      <line class="grid" x1="160" x2="160" y1="190" y2="240"/>${teeth}</svg>`;
+    return `<svg class="teeth" viewBox="0 0 360 520" aria-label="치아 배치도. 안쪽 줄은 젖니, 바깥 줄은 영구치">
+      <text class="jaw" x="180" y="142" text-anchor="middle">윗니</text><text class="jaw" x="180" y="388" text-anchor="middle">아랫니</text>
+      <text x="130" y="264" text-anchor="middle">아이의 오른쪽</text><text x="230" y="264" text-anchor="middle">아이의 왼쪽</text>
+      <line class="grid" x1="180" x2="180" y1="235" y2="285"/>${teeth}</svg>`;
   }
 
-  const guide = () => [['윗니', 51], ['아랫니', 81]].map(([jaw, first]) =>
-    `<table><thead><tr><th>${jaw}</th><th>나는 때</th><th>빠지는 때</th></tr></thead><tbody>${list.filter(t => t.id >= first && t.id < first + 5)
-      .map((t, i) => `<tr><td>${UPPER[i][0]}</td><td>${eruptText(t)}</td><td>${shedText(t)}</td></tr>`).join('')}</tbody></table>`).join('');
+  const guide = perm => [['윗니', true], ['아랫니', false]].map(([jaw, up]) => {
+    const rows = list.filter(t => t.perm === perm && t.up === up && t.x < 180);
+    return `<table><thead><tr><th>${perm ? '영구치' : '젖니'} ${jaw}</th><th>나는 때</th>${perm ? '' : '<th>빠지는 때</th>'}</tr></thead><tbody>${rows
+      .map(t => `<tr><td>${t.short}</td><td>${eruptText(t)}</td>${perm ? '' : `<td>${shedText(t)}</td>`}</tr>`).join('')}</tbody></table>`;
+  }).join('');
 
   window.Teeth = { list, svg, guide, eruptText, shedText };
 })();

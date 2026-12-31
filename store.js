@@ -41,7 +41,7 @@
       measurements: list.map(([ago, h, w], i) => ({ id: id + i, date: day(ago), h, w })) });
     const tooth = (n, ago, gone) => ({ tooth: n, erupted: day(ago), gone: !!gone, shed: gone ? day(gone) : null });
     let data = { children: [
-      kid('demo1', '하늘', 1, 93, [[57, 99.5, 15.8], [45, 106, 17.3], [33, 111.5, 19], [21, 117, 21], [9, 122, 23], [1, 125, 24.5]], { gh_name: '생활습관', gh_start: day(12), gh_end: null, teeth: [tooth(81, 86, 12), tooth(71, 85, 11), tooth(51, 84, 5), tooth(61, 83), tooth(52, 82), tooth(62, 82), tooth(82, 81), tooth(72, 80), tooth(54, 78), tooth(64, 77), tooth(84, 77), tooth(74, 76), tooth(53, 73), tooth(63, 73), tooth(83, 72), tooth(73, 72), tooth(85, 66), tooth(75, 65), tooth(55, 64), tooth(65, 63)] }),
+      kid('demo1', '하늘', 1, 93, [[57, 99.5, 15.8], [45, 106, 17.3], [33, 111.5, 19], [21, 117, 21], [9, 122, 23], [1, 125, 24.5]], { gh_name: '생활습관', gh_start: day(12), gh_end: null, teeth: [tooth(81, 86, 12), tooth(71, 85, 11), tooth(51, 84, 5), tooth(61, 83), tooth(52, 82), tooth(62, 82), tooth(82, 81), tooth(72, 80), tooth(54, 78), tooth(64, 77), tooth(84, 77), tooth(74, 76), tooth(53, 73), tooth(63, 73), tooth(83, 72), tooth(73, 72), tooth(85, 66), tooth(75, 65), tooth(55, 64), tooth(65, 63), tooth(46, 15), tooth(36, 14), tooth(41, 10), tooth(31, 9), tooth(16, 8), tooth(26, 7)] }),
       kid('demo2', '바다', 2, 66, [[42, 86, 12], [30, 95, 14], [18, 102, 16], [6, 108, 17.8], [1, 110.5, 18.5]], { teeth: [tooth(81, 59), tooth(71, 58), tooth(51, 56), tooth(61, 55), tooth(52, 54), tooth(62, 53), tooth(82, 52), tooth(72, 51)] }),
     ] };
     return { ...local, demo: true, read: () => JSON.parse(JSON.stringify(data)), write: d => { data = d; } };

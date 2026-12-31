@@ -97,11 +97,13 @@ grant execute on function public.create_family(), public.join_family(text), publ
 -- 치아 기록: 행이 있으면 난 이. gone이면 빠진 이 (날짜는 모를 수 있음)
 create table public.teeth (
   child_id uuid not null references public.children on delete cascade,
-  tooth smallint not null check (tooth / 10 between 5 and 8 and tooth % 10 between 1 and 5),
+  tooth smallint not null,  -- FDI 번호. 11~47 영구치, 51~85 젖니
   erupted date,
   gone boolean not null default false,
   shed date,
   primary key (child_id, tooth),
+  constraint teeth_tooth_check check ((tooth / 10 between 5 and 8 and tooth % 10 between 1 and 5)
+    or (tooth / 10 between 1 and 4 and tooth % 10 between 1 and 7 and not gone)),
   check (shed is null or (gone and (erupted is null or shed >= erupted)))
 );
 alter table public.teeth enable row level security;
