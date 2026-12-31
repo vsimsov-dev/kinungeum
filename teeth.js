@@ -82,11 +82,5 @@
       <line class="grid" x1="${CX}" x2="${CX}" y1="235" y2="285"/>${ages}${teeth}</svg>`;
   }
 
-  const guide = perm => [['윗니', true], ['아랫니', false]].map(([jaw, up]) => {
-    const rows = list.filter(t => t.perm === perm && t.up === up && t.side < 0);
-    return `<table><thead><tr><th>${perm ? '영구치' : '젖니'} ${jaw}</th><th>나는 때</th>${perm ? '' : '<th>빠지는 때</th>'}</tr></thead><tbody>${rows
-      .map(t => `<tr><td>${t.short}</td><td>${eruptText(t)}</td>${perm ? '' : `<td>${shedText(t)}</td>`}</tr>`).join('')}</tbody></table>`;
-  }).join('');
-
-  window.Teeth = { list, svg, guide, eruptText, shedText };
+  window.Teeth = { list, svg, eruptText, shedText };
 })();
