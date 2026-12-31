@@ -40,11 +40,16 @@
   // 이 안의 위 숫자: 아직 안 난(빠진) 이는 보통 순서(연하게), 난(빠진) 이는 기록한 날짜로 매긴 우리 아이 순서
   // shedOrder면 빠지는 순서를 보여준다
   function svg(records, months, perm, shedOrder) {
-    // 우리 아이 순서: 같은 종류(젖니/영구치)에서 날짜가 이른 순, 같은 날은 같은 번호
+    // 우리 아이 순서: 보통 순서처럼 좌우 한 쌍에 같은 번호. 쌍에서 먼저 난(빠진) 날짜가 이른 순
+    const pair = t => `${t.up}${t.id % 10}`;
     const realOrder = key => {
-      const ids = list.filter(t => t.perm === perm && records[t.id]?.[key]).map(t => t.id);
-      const dates = [...new Set(ids.map(id => records[id][key]))].sort();
-      return Object.fromEntries(ids.map(id => [id, dates.indexOf(records[id][key]) + 1]));
+      const first = {};
+      list.filter(t => t.perm === perm).forEach(t => {
+        const date = records[t.id]?.[key];
+        if (date && !(first[pair(t)] <= date)) first[pair(t)] = date;
+      });
+      const dates = [...new Set(Object.values(first))].sort();
+      return Object.fromEntries(list.filter(t => t.perm === perm && first[pair(t)]).map(t => [t.id, dates.indexOf(first[pair(t)]) + 1]));
     };
     const came = realOrder('erupted'), went = realOrder('shed');
     const teeth = list.filter(t => t.perm === perm).map(t => {
@@ -53,8 +58,9 @@
       const label = !r || (shedOrder && !r.gone) ? '' : r.gone ? '빠짐' : !r.erupted ? '' : perm ? `${Math.floor(months(r.erupted) / 12)}세` : `${months(r.erupted)}개월`;
       // 빠진 이는 빠진 순서, 난 이는 난 순서. 났거나 빠졌는데 날짜를 모르면 번호 없이 ✓
       const happened = shedOrder ? r?.gone : !!r;
-      const real = !happened ? null : shedOrder || r.gone ? went[t.id] : came[t.id];
-      const num = !happened ? (shedOrder ? order.shed[0](t) : order.erupt[+perm](t)) : real ?? '✓';
+      // 짝만 기록된 이는 짝의 번호를 연하게 보여 좌우가 같게 한다
+      const real = shedOrder || r?.gone ? went[t.id] : came[t.id];
+      const num = real ?? (happened ? '✓' : shedOrder ? order.shed[0](t) : order.erupt[+perm](t));
       return `<g class="tooth ${perm ? 'perm' : 'baby'} ${shedOrder && !r?.gone ? 'plain' : state + (next ? ' next' : '')}" data-tooth="${t.id}" role="button" tabindex="0" aria-label="${t.name}, ${happened ? '우리 아이' : '보통'} 순서 ${num}, ${state === 'none' ? '아직' : state === 'gone' ? '빠짐' : '남'}">
         <rect x="${t.x - t.w / 2}" y="${t.y - t.h / 2}" width="${t.w}" height="${t.h}" rx="${perm ? 10 : 14}" transform="rotate(${t.turn} ${t.x} ${t.y})"/>
         <text class="num ${happened ? 'real' : 'usual'}" x="${t.x}" y="${t.y + (label ? -2.5 : 4.5)}" text-anchor="middle">${num}</text>
