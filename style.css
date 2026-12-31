@@ -80,7 +80,7 @@ svg.teeth{max-width:400px;margin:6px auto}
 .tooth.in rect{fill:#fff;stroke:#e0a800}.tooth.perm.in rect{fill:#cfe3fa;stroke:var(--blue)}
 .tooth.gone rect{fill:var(--band1)}
 .tooth.next rect{fill:#e0a80033;stroke:#e0a800;stroke-width:2}
-.tooth.plain rect{fill:#fff;stroke:#e0a800}
+
 .tooth:focus-visible rect{stroke:var(--blue);stroke-width:3}
 svg .tooth text{font-size:9.5px;font-weight:700;fill:#3a2418;pointer-events:none}svg .tooth.gone text,svg .tooth.none text,svg .tooth.next text{fill:var(--ink)}
 svg.teeth text.jaw{font-size:15px;font-weight:700}
@@ -89,5 +89,5 @@ svg.teeth text.jaw{font-size:15px;font-weight:700}
 dialog form>button:not(.ghost){display:block;width:100%;margin-top:8px}
 .teethlog{font-size:13px}.teethlog td+td,.teethlog th+th{white-space:nowrap;padding-left:8px}
 svg .tooth text.num{font-size:13px}
-svg .tooth text.num.usual{fill:var(--muted);font-weight:400}svg .tooth.plain text.num.usual{fill:#6b6a66}svg .tooth text.num.real{font-size:15px}
+svg .tooth text.num.usual{fill:var(--muted);font-weight:400}svg .tooth text.num.real{font-size:15px}
 svg.teeth .lead{stroke:var(--line);stroke-width:1}svg.teeth text.age{font-size:10.5px;fill:var(--ink)}svg.teeth text.age.shed{fill:var(--accent)}

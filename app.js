@@ -7,7 +7,7 @@
   const ageText = m => `${Math.floor(m / 12)}세 ${m % 12}개월`;
   const KIND = { height: { key: 'h', label: '키', unit: 'cm' }, weight: { key: 'w', label: '몸무게', unit: 'kg' } };
   let store, realStore, children = [], childId = localStorage.getItem('childId'), kind = 'height', recent = localStorage.getItem('range') === 'recent';
-  let page = 'growth', teethKind = 'baby', shedOrder = false; // 'growth' | 'teeth', 'baby' | 'perm'
+  let page = 'growth', teethKind = 'baby'; // 'growth' | 'teeth', 'baby' | 'perm'
   let zoom = null; // 그래프를 드래그해 고른 구간 [시작 개월, 끝 개월]
 
   const fail = e => alert('문제가 생겼어요: ' + (e.message || e));
@@ -364,7 +364,7 @@
   function teethView(c) {
     const records = Object.fromEntries((c.teeth || []).map(r => [r.tooth, r]));
     const months = date => ageMonths(c.birth, date);
-    const perm = teethKind === 'perm', shed = !perm && shedOrder, word = perm ? '영구치' : '젖니';
+    const perm = teethKind === 'perm', word = perm ? '영구치' : '젖니';
     const rows = window.Teeth.list.filter(t => t.perm === perm && records[t.id]).map(t => ({ t, r: records[t.id] }))
       .sort((a, b) => (a.r.erupted || '').localeCompare(b.r.erupted || ''));
     const when = date => date ? `${date}<small>${ageText(months(date))}</small>` : '–';
@@ -372,12 +372,10 @@
     const key = (name, text) => `<span><i class="key ${name}"></i>${text}</span>`;
     return `<nav class="tabs">${[['baby', '젖니'], ['perm', '영구치']].map(([v, text]) => `<button class="${v === teethKind ? 'on' : ''}" data-teeth="${v}">${text}</button>`).join('')}</nav>
       <section class="card"><h2>${word} <small>(난 이 ${rows.length}/${perm ? 28 : 20}${gone ? ` · 빠진 이 ${gone}` : ''})</small></h2>
-      ${perm ? '' : `<div class="range">${[[false, '우리 아이'], [true, '빠지는 순서']].map(([v, text]) => `<button class="${v === shedOrder ? 'on' : ''}" aria-pressed="${v === shedOrder}" data-shed="${v}">${text}</button>`).join('')}</div>`}
-      ${shed ? '' : `<div class="legend">${key('none', '아직')}${perm ? key('perm', '났어요') + key('next', '곧 날 자리') : key('in', '났어요') + key('gone', '빠졌어요')}</div>`}
+      <div class="legend">${key('none', '아직')}${perm ? key('perm', '났어요') + key('next', '곧 날 자리') : key('in', '났어요') + key('gone', '빠졌어요')}</div>
       ${perm ? '<p class="muted">오른쪽 나이는 보통 나는 때예요.</p>' : ''}
-      ${window.Teeth.svg(records, months, perm, shed)}
-      <p class="muted">${shed ? '빠진 이의 <b>진한 숫자</b>는 우리 아이가 실제로 빠진 순서, 나머지 연한 숫자는 보통 빠지는 순서예요.'
-        : `좌우 한 쌍은 같은 번호예요. <b>진한 숫자</b>는 기록한 날짜로 매긴 우리 아이 순서${perm ? '' : '(빠진 이는 빠진 순서)'}, 연한 숫자는 보통 나는 순서예요. 이를 누르면 난 날을 기록${perm ? '해요.' : '하고, 난 이를 다시 누르면 빠진 날을 기록해요.'}`}</p>
+      ${window.Teeth.svg(records, months, perm)}
+      <p class="muted">좌우 한 쌍은 같은 번호예요. <b>진한 숫자</b>는 기록한 날짜로 매긴 우리 아이 순서${perm ? '' : '(빠진 이는 빠진 순서)'}, 연한 숫자는 보통 나는 순서예요. 이를 누르면 난 날을 기록${perm ? '해요.' : '하고, 난 이를 다시 누르면 빠진 날을 기록해요.'}</p>
       ${perm ? '<p class="muted note">첫째 큰어금니(6~7세)는 젖니가 빠지지 않고 맨 뒤에 새로 나요. 놓치기 쉬우니 살펴보세요.</p>' : ''}
       <p class="muted note">시기는 미국치과의사협회(ADA) 치아 발달표 기준이며 아이마다 다를 수 있어요. 걱정되면 소아치과에서 상담하세요.</p></section>
       ${rows.length ? `<section class="card"><h2>${esc(c.name)} ${word} 기록 <small>(누르면 수정)</small></h2><table class="teethlog"><thead><tr><th>치아</th><th>난 날</th>${perm ? '' : '<th>빠진 날</th>'}</tr></thead><tbody>${rows.map(({ t, r }) =>
@@ -411,7 +409,6 @@
     if (teeth) {
       $('#editChild').onclick = () => childForm(c);
       app.querySelectorAll('[data-teeth]').forEach(b => b.onclick = () => { teethKind = b.dataset.teeth; render(); });
-      app.querySelectorAll('[data-shed]').forEach(b => b.onclick = () => { shedOrder = b.dataset.shed === 'true'; render(); });
       app.querySelectorAll('[data-tooth]').forEach(el => {
         el.onclick = () => toothForm(c, Number(el.dataset.tooth));
         el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.onclick(); } };

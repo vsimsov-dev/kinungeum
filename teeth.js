@@ -33,7 +33,7 @@
     const steps = [...new Set(list.filter(t => t.perm === perm).map(mid))].sort((a, b) => a - b);
     return t => steps.indexOf(mid(t)) + 1;
   }
-  const order = { erupt: [rank(false, 'erupt'), rank(true, 'erupt')], shed: [rank(false, 'shed')] };
+  const order = { erupt: [rank(false, 'erupt'), rank(true, 'erupt')] };
 
   const eruptText = t => `${t.erupt[0]}~${t.erupt[1]}${t.perm ? '세' : '개월'}`;
   const shedText = t => `${t.shed[0]}~${t.shed[1]}세`;
@@ -42,8 +42,7 @@
 
   // records: { 치아번호: {erupted, gone, shed} }, months: 날짜를 생후 개월 수로
   // 이 안의 위 숫자: 아직 안 난(빠진) 이는 보통 순서(연하게), 난(빠진) 이는 기록한 날짜로 매긴 우리 아이 순서
-  // shedOrder면 빠지는 순서를 보여준다
-  function svg(records, months, perm, shedOrder) {
+  function svg(records, months, perm) {
     // 우리 아이 순서: 보통 순서처럼 좌우 한 쌍에 같은 번호. 쌍에서 먼저 난(빠진) 날짜가 이른 순
     const pair = t => `${t.up}${t.id % 10}`;
     const realOrder = key => {
@@ -59,13 +58,12 @@
     const teeth = list.filter(t => t.perm === perm).map(t => {
       const r = records[t.id], state = !r ? 'none' : r.gone ? 'gone' : 'in';
       const next = perm && !r && records[babyOf(t.id)]?.gone; // 젖니가 빠진 자리
-      const label = !r || (shedOrder && !r.gone) ? '' : r.gone ? '빠짐' : !r.erupted ? '' : perm ? `${Math.floor(months(r.erupted) / 12)}세` : `${months(r.erupted)}개월`;
       // 빠진 이는 빠진 순서, 난 이는 난 순서. 났거나 빠졌는데 날짜를 모르면 번호 없이 ✓
-      const happened = shedOrder ? r?.gone : !!r;
       // 짝만 기록된 이는 짝의 번호를 연하게 보여 좌우가 같게 한다
-      const real = shedOrder || r?.gone ? went[t.id] : came[t.id];
-      const num = real ?? (happened ? '✓' : shedOrder ? order.shed[0](t) : order.erupt[+perm](t));
-      return `<g class="tooth ${perm ? 'perm' : 'baby'} ${shedOrder && !r?.gone ? 'plain' : state + (next ? ' next' : '')}" data-tooth="${t.id}" role="button" tabindex="0" aria-label="${t.name}, ${happened ? '우리 아이' : '보통'} 순서 ${num}, ${state === 'none' ? '아직' : state === 'gone' ? '빠짐' : '남'}">
+      const happened = !!r, real = r?.gone ? went[t.id] : came[t.id];
+      const num = real ?? (happened ? '✓' : order.erupt[+perm](t));
+      const label = !r ? '' : r.gone ? '빠짐' : !r.erupted ? '' : perm ? `${Math.floor(months(r.erupted) / 12)}세` : `${months(r.erupted)}개월`;
+      return `<g class="tooth ${perm ? 'perm' : 'baby'} ${state + (next ? ' next' : '')}" data-tooth="${t.id}" role="button" tabindex="0" aria-label="${t.name}, ${happened ? '우리 아이' : '보통'} 순서 ${num}, ${state === 'none' ? '아직' : state === 'gone' ? '빠짐' : '남'}">
         <rect x="${t.x - t.w / 2}" y="${t.y - t.h / 2}" width="${t.w}" height="${t.h}" rx="${perm ? 10 : 14}" transform="rotate(${t.turn} ${t.x} ${t.y})"/>
         <text class="num ${happened ? 'real' : 'usual'}" x="${t.x}" y="${t.y + (label ? -2.5 : 4.5)}" text-anchor="middle">${num}</text>
         ${label ? `<text x="${t.x}" y="${t.y + 10}" text-anchor="middle">${label}</text>` : ''}</g>`;
